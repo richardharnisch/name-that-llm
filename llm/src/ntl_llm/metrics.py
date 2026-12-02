@@ -14,8 +14,8 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import accuracy_score, classification_report, f1_score, log_loss
 
-from ntl_llm.inference import SAMPLING_GRID, sampling_key
 from ntl_llm.labels import INVALID, LABEL_IDS, LABELS, family
+from ntl_llm.sampling import SAMPLING_GRID, sampling_key
 
 PART1_SCORES = (
     "train_accuracy",
@@ -58,7 +58,26 @@ def fold_scores(frame: pd.DataFrame) -> dict[str, float | int | None]:
         "family_accuracy": float(
             np.mean([p != -1 and family(LABELS[p]) == family(LABELS[g]) for g, p in pairs])
         ),
+        # 1/18 if the predictions spread like the labels; 1.0 if every answer is one label.
+        "top_prediction_share": float(frame["predicted"].value_counts(normalize=True).iloc[0]),
     }
+    if "calibrated_predicted" in frame:
+        calibrated = frame["calibrated_predicted"].map(LABEL_IDS).to_numpy()
+        calibrated_probs = np.exp(np.stack(frame["calibrated_log_probs"].to_numpy()))
+        scores |= {
+            "calibrated_accuracy": float(accuracy_score(gold, calibrated)),
+            "calibrated_macro_f1": float(
+                f1_score(
+                    gold, calibrated, labels=sorted(set(gold)), average="macro", zero_division=0
+                )
+            ),
+            "calibrated_log_loss": float(
+                log_loss(gold, calibrated_probs, labels=list(range(len(LABELS))))
+            ),
+            "calibrated_top_prediction_share": float(
+                frame["calibrated_predicted"].value_counts(normalize=True).iloc[0]
+            ),
+        }
     if frame["log_probs"].notna().all():
         probs = np.exp(np.stack(frame["log_probs"].to_numpy()))
         confidence = frame["confidence"].to_numpy()

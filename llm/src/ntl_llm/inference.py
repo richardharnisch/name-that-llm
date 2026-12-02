@@ -15,15 +15,7 @@ from transformers import GenerationConfig
 
 from ntl_llm.labels import LABELS
 from ntl_llm.models import base_model
-
-# Sampling settings for the exact expected-accuracy analysis (project question 1).
-TEMPERATURES = (0.5, 1.0, 1.5)
-TOP_PS = (0.8, 0.95, 1.0)
-SAMPLING_GRID = tuple((t, p) for t in TEMPERATURES for p in TOP_PS)
-
-
-def sampling_key(temperature: float, top_p: float) -> str:
-    return f"T{temperature:g}_p{top_p:g}"
+from ntl_llm.sampling import SAMPLING_GRID, sampling_key
 
 
 def length_batches(lengths: list[int], max_tokens: int, max_rows: int) -> list[np.ndarray]:
