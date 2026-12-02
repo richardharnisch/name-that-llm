@@ -160,7 +160,8 @@ def parse_answer(reply: str) -> str | None:
 
     Accepts "Answer: C" (the last one wins, so a model that corrects itself is read at
     its final choice), "the answer is C", and a reply that starts with the letter ("C",
-    "C.", "(C) gpt-5.6-sol", "C (gpt-5.6-sol)").
+    "C.", "(C) gpt-5.6-sol", "C (gpt-5.6-sol)"). A reply that starts with the words "I" or
+    "A" ("I think ...", "A formal passage ...") names no option.
     """
     answers = re.findall(r"Answer:\s*\(?([A-R])\)?(?![A-Za-z])", reply)
     if answers:
@@ -168,7 +169,8 @@ def parse_answer(reply: str) -> str | None:
     stated = re.search(r"answer is:?\s*\(?([A-R])\)?(?![A-Za-z])", reply, re.IGNORECASE)
     if stated:
         return LABEL_OF[stated.group(1)]
-    start = re.match(r"\s*\(?([A-R])\)?(?![A-Za-z])", reply)
+    # The letter must stand alone: end of reply or line, punctuation, or " (name)".
+    start = re.match(r"\s*\(?([A-R])(?:\)|[.,:]|[ \t]*\(|[ \t]*(?:\n|$))", reply)
     return LABEL_OF[start.group(1)] if start else None
 
 
