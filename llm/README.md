@@ -1,3 +1,122 @@
-# ntl-llm
+# Part 3: Name That LLM with Qwen3.5
 
-See the Part 3 section of the repository README.
+Two LLMs classify a passage by naming the model that wrote it: **Qwen3.5-0.8B** and
+**Qwen3.5-4B**. They come from one family: the same tokenizer, chat template, layer layout and
+post-training recipe, in two sizes (0.75B and 4.21B language-model parameters). A score
+difference between them can be attributed to size. Both answer with thinking disabled.
+
+This follows Part 3 of the course (`nlp1-student/part3/`): zero-shot and few-shot prompting,
+LoRA fine-tuning, and robustness tests (domain shift, paraphrases, and one more stress test of
+our own). The predictions and scores of every run are saved in the formats of Part 1
+(`cv_metrics.json`, predictions parquet), so the ROPE comparison in `scripts/results.py`, the
+error analysis, and the confusion-matrix script read them without changes.
+
+The code runs on a CPU (slow, for checks) and on one A100 on Snellius.
+
+## Setup
+
+```sh
+uv sync --project llm           # separate environment: transformers 5, torch (CUDA 12.8)
+uv run --project llm python -m nltk.downloader punkt_tab   # for DIPPER
+uv run --project llm ntl-llm sets                           # build the evaluation sets
+uv run --project llm ntl-llm check qwen3.5-0.8b             # tokens and prompt lengths
+uv run --project llm ntl-llm check qwen3.5-0.8b --model-load --passages 8  # + batching check
+```
+
+Run the commands from the repository root: `data/` and `artifacts/` are relative paths. On
+Snellius, use `llm/snellius/setup.sh` once and then submit the job scripts in `llm/snellius/`.
+
+## The experiment
+
+- **Task:** 18-way classification; chance is 5.6%. The folds are the Part 1 folds
+  (`data/folds.csv`): 4,818 passages, 282 prompts, whole prompts in one fold.
+- **Prompt:** multiple choice. The system message lists the 18 labels as options (A) to (R);
+  the user message holds the passage. Scoring reads the probability of each answer letter from
+  one forward pass at the end of the prompt, so every passage gets a full distribution over the
+  labels and no answer is unparseable. The `zs-name` variant instead asks the model to generate
+  the label name, which is parsed from the text; answers that name no single label are invalid.
+- **Per fold:** demonstrations (few-shot) or the LoRA adapter come from the training part of
+  that fold. The fold's validation passages are then classified by the system that did not see
+  their prompt. Reported per-fold scores are means over the 5 folds.
+- **Calibration:** content-free passages (`N/A`, empty, `—`) measure the bias of the prompt over
+  the 18 options (the (A) prior is about 0.5 for the 0.8B model). The letter probabilities
+  divided by that prior are saved as `calibrated_*`, next to the raw scores.
+
+### Evaluation sets
+
+| Set | Rows | What it tests |
+|---|---|---|
+| `folds` | 4,818 | The cross-validation passages (in-distribution) |
+| `ood-train-regen` | 684 | Prompt-source shift: 150 prompts outside `folds.csv`, answered by all 18 models. Balanced to 38 passages per label. |
+| `ood-kimi-nothink` | 227 | Generation-setting shift for one label: kimi-k3 with its reasoning turned off. Predicted by the fold that holds its prompt. |
+| `typography` | 3,301 | Surface perturbation: em dashes, curly quotes and Markdown emphasis removed (these differ strongly between model families). |
+| `truncate-50`, `truncate-25` | 4,309 / 4,818 | A short quoted snippet of the passage. |
+| `paraphrase-dipper` | ~900 | Paraphrastic variation: DIPPER rewrites 10 passages per fold and label; 5 folds x 18 labels x 10. |
+
+Only passages that a perturbation actually changed are kept, so the consistency scores count
+real matches. Build them with `ntl-llm sets` and `ntl-llm paraphrase`.
+
+### Named experiments
+
+`ntl-llm list` prints the current registry. Each experiment answers a question of
+`nlp1-student/part3/project.ipynb`:
+
+| Question | Experiments |
+|---|---|
+| Q1 prompting | `zs` (main), `zs-minimal`, `zs-detailed`, `zs-name`, `zs-name-sample`, `fs1` (main), `fs1-shuffled`, `fs1-seed1`, `fs1-seed2`, `fs1-inline`, `fs2`, `fs4` |
+| Q2 fine-tuning | `lora` (main), `lora-r4`, `lora-r64`, `lora-attention`, `lora-full-attention`, `lora-2ep`, `lora-letters`, `full` (full fine-tuning, 0.8B only) |
+| Q3 comparison | all, through the Part 1 ROPE script |
+| Q4 robustness | `zs`, `fs1`, `lora` on every evaluation set |
+
+The sampling analysis needs no sampled generations: for each of 9 temperature and top-p
+settings, one forward pass gives the exact probability that a sampled answer token is the
+correct letter (`expected_accuracy@...`) or any letter (`expected_valid@...`).
+
+### Fine-tuning
+
+LoRA on the answer letter only: the loss is the next-token cross-entropy at the end of the
+zero-shot prompt, so the model is never trained to reproduce the passage. Target modules cover
+the Gated DeltaNet layers; the tutorial's `q/k/v/o` set reaches only the 6 full-attention layers
+of the 24 in Qwen3.5-0.8B (`lora-full-attention` measures what that costs). Adapters are saved
+per fold under `artifacts/llm/adapters/` and reused by later runs of the same experiment.
+
+## Outputs
+
+Per model, experiment and set, under `artifacts/llm/runs/<model>/<experiment>/<set>/`:
+
+- `predictions.parquet` - one row per passage: the label, the prediction, the confidence, the
+  18 label log-probabilities, the calibrated prediction, the option mass, the greedy answer,
+  and the expected-accuracy columns. The Part 1 column names are kept.
+- `fold-K/metrics.json` - the scores of that fold, the token count, the seconds, and the peak
+  GPU memory of training and inference.
+- `cv_metrics.json` - the per-fold scores, means, the resource record, the settings (model
+  revision, experiment, demonstration IDs, the content-free label probabilities), and the pooled
+  classification report.
+
+## Analysis commands
+
+```sh
+# ROPE comparison against the Part 1 and Part 2 runs (repository root):
+uv run python scripts/results.py artifacts/llm/runs/qwen3.5-0.8b/lora/folds \
+    artifacts/rope/log-linear+token-indicator --rope 0.01
+
+# Consistency of one system under the perturbation sets:
+uv run --project llm ntl-llm consistency \
+    artifacts/llm/runs/qwen3.5-0.8b/zs/folds/predictions.parquet \
+    artifacts/llm/runs/qwen3.5-0.8b/zs/typography/predictions.parquet \
+    artifacts/llm/runs/qwen3.5-0.8b/zs/paraphrase-dipper/predictions.parquet \
+    --output artifacts/llm/consistency-0.8b-zs.json
+```
+
+## Notes and known limits
+
+- Model revisions are pinned in `ntl_llm/models.py`; the content-free calibration and the
+  option-format answers follow Zhao et al. (2021), "Calibrate Before Use".
+- A DIPPER paraphrase is partly DIPPER's own text. If the label changes after paraphrasing, the
+  classifier may be following DIPPER's style. The consistency numbers should be read with the
+  paraphrase quality report (`paraphrase-dipper-quality.json`) next to them.
+- `ood-kimi-nothink` has one label, so its macro F1 is computed over that label only.
+- The 4B few-shot prompts are about 3.6k tokens (fs1) to 12.7k tokens (fs4); batching is
+  token-budgeted, not row-counted, to keep memory flat.
+- Expected cost of the full experiment on one A100: about 5-8 GPU hours for the 0.8B model and
+  about 30-40 for the 4B model. The job scripts request that.
