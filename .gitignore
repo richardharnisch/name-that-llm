@@ -26,3 +26,7 @@ kaggle.json
 
 # macOS
 .DS_Store
+
+# Generated prompt files (they repeat dataset passages and run to hundreds of MB).
+/prompt creation/prompts/
+/prompt creation/examples/
