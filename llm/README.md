@@ -38,7 +38,7 @@ Snellius, use `llm/snellius/setup.sh` once and then submit the job scripts in `l
 - **Per fold:** demonstrations (few-shot) or the LoRA adapter come from the training part of
   that fold. The fold's validation passages are then classified by the system that did not see
   their prompt. Reported per-fold scores are means over the 5 folds.
-- **Calibration:** content-free passages (`N/A`, empty, `—`) measure the bias of the prompt over
+- **Calibration:** content-free passages (`N/A`, empty, `[MASK]`) measure the bias of the prompt over
   the 18 options (the (A) prior is about 0.5 for the 0.8B model). The letter probabilities
   divided by that prior are saved as `calibrated_*`, next to the raw scores.
 
