@@ -42,12 +42,17 @@ ADAPTER_ROOT = Path("artifacts/llm/adapters")
 CONTENT_FREE = ("N/A", "", "[MASK]")
 
 
-def limit_rows(frame: pd.DataFrame, per_label: int | None, seed: int = 42) -> pd.DataFrame:
-    """For quick checks: keep at most per_label rows of each label in each fold."""
+def limit_rows(
+    frame: pd.DataFrame,
+    per_label: int | None,
+    seed: int = 42,
+    by: tuple[str, ...] = ("fold", "model"),
+) -> pd.DataFrame:
+    """For quick checks: keep at most per_label rows of each group (per fold and label)."""
     if per_label is None:
         return frame
     shuffled = frame.sample(frac=1, random_state=seed)
-    return shuffled.groupby(["fold", "model"]).head(per_label).sort_values("id")
+    return shuffled.groupby(list(by)).head(per_label).sort_values("id")
 
 
 def predict(
@@ -178,9 +183,18 @@ def fine_tuned_model(
     config = experiment.training
     info_path = adapter_dir / "training.json"
     if config.method == "lora" and info_path.is_file() and not retrain:
-        print(f"Loading the saved adapter {adapter_dir}", flush=True)
-        model = load_model(spec, device, dtype, adapter=adapter_dir)
-        return model, json.loads(info_path.read_text("utf-8"))
+        info = json.loads(info_path.read_text("utf-8"))
+        if (
+            info.get("config") == asdict(config)
+            and info.get("max_steps") is None
+            and info["training"]["train_rows"] == len(train_rows)
+        ):
+            print(f"Loading the saved adapter {adapter_dir}", flush=True)
+            return load_model(spec, device, dtype, adapter=adapter_dir), info
+        print(
+            "The saved adapter was trained with another configuration; training again.",
+            flush=True,
+        )
     # Full fine-tuning keeps float32 master weights and computes in bfloat16.
     load_dtype = torch.float32 if config.method == "full" else dtype
     model = prepare(load_model(spec, device, load_dtype), config)
@@ -205,6 +219,7 @@ def fine_tuned_model(
         "training": usage.as_dict(tokens=tokens, train_rows=len(train_rows)),
         **parameter_counts(model),
         "config": asdict(config),
+        "max_steps": max_steps,
         "history": history,
     }
     if config.method == "lora":
@@ -256,7 +271,8 @@ def run(
     content_free: dict[str, dict[str, float]] = {}
     for fold in run_folds:
         print(f"\n=== {model_key} {experiment.name}: fold {fold} ===", flush=True)
-        train_rows = limit_rows(all_folds[all_folds["fold"] != fold], limit_per_label)
+        training_frame = all_folds[all_folds["fold"] != fold]
+        train_rows = limit_rows(training_frame, limit_per_label, by=("model",))
         training_info = {}
         if experiment.training is not None:
             adapter_dir = adapter_root / model_key / experiment.name / f"fold-{fold}"
