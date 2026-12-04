@@ -8,6 +8,7 @@ set; the variations run on the folds only.
 from dataclasses import dataclass, field, replace
 
 from ntl_llm.finetune import TrainingConfig
+from ntl_llm.prompt_variants.make_prompts import ORDERS, PROMPTS, USES_ORDER, USES_SHOTS, Settings
 from ntl_llm.prompts import PromptConfig
 
 ROBUSTNESS_SETS = (
@@ -20,6 +21,7 @@ ROBUSTNESS_SETS = (
     "paraphrase-dipper",
 )
 BOTH = ("qwen3.5-0.8b", "qwen3.5-4b")
+REASONING_PROMPTS = {"zero-shot-reasoning", "claude-prompt-2"}
 
 
 @dataclass(frozen=True)
@@ -34,9 +36,14 @@ class Experiment:
     training: TrainingConfig | None = None
     sets: tuple[str, ...] = ("folds",)
     models: tuple[str, ...] = BOTH
+    prompt_variant: Settings | None = None
 
     def __post_init__(self):
-        if (self.decoding == "score") != (self.prompt.framing == "letter"):
+        if self.prompt_variant is not None:
+            expected = "greedy" if self.prompt_variant.prompt in REASONING_PROMPTS else "score"
+            if self.training is not None or self.decoding != expected:
+                raise ValueError(f"{self.name}: this prompt variant uses {expected} inference.")
+        elif (self.decoding == "score") != (self.prompt.framing == "letter"):
             raise ValueError(f"{self.name}: use decoding 'score' with framing 'letter' only.")
         if self.training is not None and (self.prompt.shots or self.prompt.framing != "letter"):
             raise ValueError(f"{self.name}: fine-tuning uses the zero-shot letter prompt.")
@@ -145,7 +152,30 @@ EXPERIMENTS = {
 }
 
 
-def experiment(name: str) -> Experiment:
+def experiment(
+    name: str, *, shots: int | None = None, order: str | None = None, seed: int | None = None
+) -> Experiment:
+    if name in PROMPTS:
+        if shots is not None and (name not in USES_SHOTS or shots not in range(1, 6)):
+            raise ValueError(f"{name}: --shots is only valid for configurable shot counts (1–5).")
+        if order is not None and (name not in USES_ORDER or order not in ORDERS):
+            raise ValueError(f"{name}: --order is only valid for configurable example orders.")
+        settings = Settings(
+            prompt=name,
+            shots=shots if shots is not None else 3,
+            order=order if order is not None else "grouped",
+            seed=seed if seed is not None else 0,
+        )
+        if seed is not None and (seed < 0 or not settings.uses_seed):
+            raise ValueError(f"{name}: --seed requires sampling or random order and must be ≥ 0.")
+        return Experiment(
+            name=settings.name,
+            question="Q1 shared prompt variant",
+            decoding="greedy" if name in REASONING_PROMPTS else "score",
+            prompt_variant=settings,
+        )
     if name not in EXPERIMENTS:
-        raise ValueError(f"Unknown experiment {name!r}. Use one of {sorted(EXPERIMENTS)}.")
+        raise ValueError(f"Unknown experiment {name!r}. Use one of {[*EXPERIMENTS, *PROMPTS]}.")
+    if any(value is not None for value in (shots, order, seed)):
+        raise ValueError("--shots, --order and --seed apply to shared prompt variants only.")
     return EXPERIMENTS[name]

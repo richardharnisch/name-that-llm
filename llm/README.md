@@ -72,6 +72,32 @@ The sampling analysis needs no sampled generations: for each of 9 temperature an
 settings, one forward pass gives the exact probability that a sampled answer token is the
 correct letter (`expected_accuracy@...`) or any letter (`expected_valid@...`).
 
+### Shared prompt-builder experiments
+
+The 14 variants from [Prompt creation](../prompt%20creation/README.md) run through the
+same inference and evaluation pipeline. Each command takes the variant name as the experiment.
+
+```sh
+uv run --project llm ntl-llm run qwen3.5-0.8b zero-shot-mcq
+uv run --project llm ntl-llm run qwen3.5-0.8b few-shot-chat --shots 1 --order interleaved --seed 0
+uv run --project llm ntl-llm run qwen3.5-0.8b zero-shot-reasoning
+```
+
+The runner builds these prompts directly from each fold, so no JSONL export is needed.
+`ntl-llm list` shows their names. The shot count, order, and seed use the same meanings and
+defaults as the exporter, and relevant settings become part of the output directory name.
+For example, the few-shot command writes to
+`artifacts/llm/runs/qwen3.5-0.8b/few-shot-chat_interleaved_1shot_seed0/folds/`.
+They default to `folds`. Use `--sets` to select another prepared evaluation set.
+
+The runner maps the assignment's A–R options to the standard project label order. It
+scores the next-token letters for direct-answer variants. `zero-shot-reasoning` and
+`claude-prompt-2` generate text and are scored by their final `Answer: <letter>` line.
+The nearest-neighbour variant chooses demonstrations per passage and therefore reports
+raw scores only. The `agent-notes`,
+`agent-notes-few-shot`, and `1star-shot` variants use material from `train_regen` and
+require a separate held-out set for that prompt-source shift comparison.
+
 ### Fine-tuning
 
 LoRA on the answer letter only: the loss is the next-token cross-entropy at the end of the

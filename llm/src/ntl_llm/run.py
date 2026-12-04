@@ -7,8 +7,9 @@ no fold). One run therefore gives 5 per-fold scores for each set.
 
 import gc
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -19,7 +20,7 @@ from ntl_llm.data import DATA_DIR, SET_DIR, load_folds, read_set, rows_for_fold
 from ntl_llm.experiments import Experiment
 from ntl_llm.finetune import parameter_counts, prepare, train
 from ntl_llm.inference import generate, parse_name, score_letters
-from ntl_llm.labels import INVALID, LABEL_IDS, LABELS
+from ntl_llm.labels import INVALID, LABEL_IDS, LABELS, LETTERS
 from ntl_llm.metrics import save_run
 from ntl_llm.models import (
     ModelSpec,
@@ -31,6 +32,7 @@ from ntl_llm.models import (
     prompt_ids,
     resolve_dtype,
 )
+from ntl_llm.prompt_variants.make_prompts import LETTER_OF, Builder, builder_for, parse_answer
 from ntl_llm.prompts import messages, select_demonstrations
 from ntl_llm.resources import Usage
 from ntl_llm.sampling import SAMPLING_GRID, sampling_key
@@ -61,18 +63,16 @@ def predict(
     spec: ModelSpec,
     rows: pd.DataFrame,
     experiment: Experiment,
-    demos: pd.DataFrame,
+    render: Builder,
     *,
     fold: int,
     device: str,
     max_tokens: int,
     max_rows: int,
+    option_ids: list[list[int]] | None,
     prior: np.ndarray | None = None,
 ) -> tuple[pd.DataFrame, dict]:
-    sequences = [
-        prompt_ids(tokenizer, spec, messages(text, experiment.prompt, demos))
-        for text in rows["text"]
-    ]
+    sequences = [prompt_ids(tokenizer, spec, render(row)) for row in rows.itertuples()]
     frame = pd.DataFrame(
         {
             "id": rows["id"].to_numpy(),
@@ -83,13 +83,13 @@ def predict(
         }
     )
     with Usage(device) as usage:
-        if experiment.decoding == "score":
+        if option_ids is not None:
             gold = rows["model"].map(LABEL_IDS).to_numpy()
             scores = score_letters(
                 model,
                 sequences,
                 gold,
-                letter_token_ids(tokenizer),
+                option_ids,
                 tokenizer.pad_token_id,
                 device,
                 max_tokens,
@@ -97,7 +97,7 @@ def predict(
             )
         else:
             config = GenerationConfig(
-                max_new_tokens=24,
+                max_new_tokens=256 if experiment.prompt_variant is not None else 24,
                 do_sample=experiment.decoding == "sample",
                 temperature=experiment.temperature if experiment.decoding == "sample" else None,
                 top_p=experiment.top_p if experiment.decoding == "sample" else None,
@@ -115,24 +115,30 @@ def predict(
                 max_rows,
                 experiment.sample_seed + fold,
             )
-    if experiment.decoding == "score":
+    if option_ids is not None:
         log_probs = scores["log_probs"]
         frame["predicted"] = [LABELS[i] for i in log_probs.argmax(axis=1)]
         frame["confidence"] = np.exp(log_probs.max(axis=1))
         frame["log_probs"] = list(log_probs)
-        # Divide out the prompt's prior over the letters, then renormalise.
-        calibrated = log_probs - prior
-        calibrated -= np.logaddexp.reduce(calibrated, axis=1, keepdims=True)
-        frame["calibrated_predicted"] = [LABELS[i] for i in calibrated.argmax(axis=1)]
-        frame["calibrated_log_probs"] = list(calibrated.astype(np.float32))
+        if prior is not None:
+            # Divide out the prompt's prior over the letters, then renormalise.
+            calibrated = log_probs - prior
+            calibrated -= np.logaddexp.reduce(calibrated, axis=1, keepdims=True)
+            frame["calibrated_predicted"] = [LABELS[i] for i in calibrated.argmax(axis=1)]
+            frame["calibrated_log_probs"] = list(calibrated.astype(np.float32))
         frame["option_mass"] = scores["option_mass"]
         frame["greedy"] = [LABELS[g] if g >= 0 else INVALID for g in scores["greedy"]]
         for t, p in SAMPLING_GRID:
             for kind in ("p_correct", "p_valid"):
                 frame[f"{kind}@{sampling_key(t, p)}"] = scores[f"{kind}@{sampling_key(t, p)}"]
     else:
-        parsed = [parse_name(text) for text in texts]
-        frame["predicted"] = [LABELS[i] if i >= 0 else INVALID for i in parsed]
+        if experiment.prompt_variant is not None:
+            frame["predicted"] = [
+                parse_answer(text, require_answer_line=True) or INVALID for text in texts
+            ]
+        else:
+            parsed = [parse_name(text) for text in texts]
+            frame["predicted"] = [LABELS[i] if i >= 0 else INVALID for i in parsed]
         frame["confidence"] = np.nan
         frame["log_probs"] = None
         frame["generated"] = texts
@@ -143,22 +149,21 @@ def content_free_prior(
     model,
     tokenizer,
     spec: ModelSpec,
-    experiment: Experiment,
-    demos: pd.DataFrame,
+    render: Builder,
+    option_ids: list[list[int]],
     *,
     device: str,
     max_tokens: int,
 ) -> np.ndarray:
     """Log of the mean label distribution for the content-free passages, shape [18]."""
     sequences = [
-        prompt_ids(tokenizer, spec, messages(text, experiment.prompt, demos))
-        for text in CONTENT_FREE
+        prompt_ids(tokenizer, spec, render(SimpleNamespace(text=text))) for text in CONTENT_FREE
     ]
     scores = score_letters(
         model,
         sequences,
         np.zeros(len(sequences), dtype=np.int64),
-        letter_token_ids(tokenizer),
+        option_ids,
         tokenizer.pad_token_id,
         device,
         max_tokens,
@@ -262,8 +267,21 @@ def run(
             print(f"Skipping {name}: {error}", flush=True)
     if not evaluation:
         raise ValueError("No evaluation set to run.")
+    variant = experiment.prompt_variant
+    if variant is not None:
+        if "ood-train-regen" in evaluation and variant.prompt in {
+            "1star-shot", "agent-notes", "agent-notes-few-shot",
+        }:
+            raise ValueError(
+                f"{variant.prompt} uses material from train_regen. "
+                "Choose a separate held-out set instead of ood-train-regen."
+            )
+        raw = data_dir / "raw" / "extended-v7"
+        variant = replace(variant, requests=raw / "prompts.csv", clean=raw / "passages_clean.csv")
     run_folds = folds if folds is not None else sorted(all_folds["fold"].unique())
     tokenizer = load_tokenizer(spec)
+    letters = tuple(LETTER_OF[label] for label in LABELS) if variant else LETTERS
+    option_ids = letter_token_ids(tokenizer, letters) if experiment.decoding == "score" else None
     predictions = {name: [] for name in evaluation}
     resources: dict[str, dict[int, dict]] = {name: {} for name in evaluation}
     model = None
@@ -271,6 +289,10 @@ def run(
     content_free: dict[str, dict[str, float]] = {}
     for fold in run_folds:
         print(f"\n=== {model_key} {experiment.name}: fold {fold} ===", flush=True)
+        fold_sets = {name: rows_for_fold(frame, fold) for name, frame in evaluation.items()}
+        fold_sets = {name: rows for name, rows in fold_sets.items() if not rows.empty}
+        if not fold_sets:
+            continue
         training_frame = all_folds[all_folds["fold"] != fold]
         train_rows = limit_rows(training_frame, limit_per_label, by=("model",))
         training_info = {}
@@ -289,30 +311,37 @@ def run(
             )
         elif model is None:
             model = load_model(spec, device, torch_dtype)
-        demos = select_demonstrations(all_folds[all_folds["fold"] != fold], experiment.prompt)
-        demonstration_ids[str(fold)] = demos["id"].tolist()
+        if variant is None:
+            demos = select_demonstrations(training_frame, experiment.prompt)
+            demonstration_ids[str(fold)] = demos["id"].tolist()
+
+            def render(row, demos=demos):
+                return messages(row.text, experiment.prompt, demos)
+        else:
+            validation = pd.concat(fold_sets.values()).drop_duplicates(["id", "text"])
+            render = builder_for(variant, training_frame, validation, fold)
+
         prior = None
-        if experiment.decoding == "score":
+        # The nearest-neighbour prompt changes its demonstrations for each input.
+        if option_ids is not None and (variant is None or variant.prompt != "claude-prompt-3"):
             prior = content_free_prior(
-                model, tokenizer, spec, experiment, demos, device=device, max_tokens=max_tokens
+                model, tokenizer, spec, render, option_ids, device=device, max_tokens=max_tokens
             )
             probabilities = np.exp(prior).round(4).tolist()
             content_free[str(fold)] = dict(zip(LABELS, probabilities, strict=True))
-        for name, frame in evaluation.items():
-            rows = rows_for_fold(frame, fold)
-            if rows.empty:
-                continue
+        for name, rows in fold_sets.items():
             fold_predictions, usage = predict(
                 model,
                 tokenizer,
                 spec,
                 rows,
                 experiment,
-                demos,
+                render,
                 fold=fold,
                 device=device,
                 max_tokens=max_tokens,
                 max_rows=max_rows,
+                option_ids=option_ids,
                 prior=prior,
             )
             accuracy = (fold_predictions["predicted"] == fold_predictions["label"]).mean()
@@ -334,10 +363,19 @@ def run(
             gc.collect()
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
+    experiment_settings = asdict(experiment)
+    if variant is not None:
+        experiment_settings["prompt_variant"] = asdict(variant) | {
+            "requests": str(variant.requests),
+            "clean": str(variant.clean),
+        }
+        experiment_settings["answer_letters"] = dict(zip(LABELS, letters, strict=True))
+    else:
+        experiment_settings.pop("prompt_variant")
     settings = {
         "model_repo": spec.repo,
         "model_revision": spec.revision,
-        "experiment": asdict(experiment),
+        "experiment": experiment_settings,
         "demonstration_ids": demonstration_ids,
         "content_free_label_probabilities": content_free,
         "limit_per_label": limit_per_label,

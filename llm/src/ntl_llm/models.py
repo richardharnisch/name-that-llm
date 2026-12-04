@@ -104,7 +104,9 @@ def answer_token_ids(tokenizer: PreTrainedTokenizerBase) -> list[int]:
     return [ids[0] for ids in letter_token_ids(tokenizer)]
 
 
-def letter_token_ids(tokenizer: PreTrainedTokenizerBase) -> list[list[int]]:
+def letter_token_ids(
+    tokenizer: PreTrainedTokenizerBase, letters: tuple[str, ...] = LETTERS
+) -> list[list[int]]:
     """For each label, the token IDs that start its answer: the bare letter first.
 
     Each letter is one token, and so are " A" and "(A" in the Qwen vocabulary, for all 18
@@ -113,7 +115,7 @@ def letter_token_ids(tokenizer: PreTrainedTokenizerBase) -> list[list[int]]:
     so an answer in the option format is not counted as choosing nothing.
     """
     options = []
-    for letter in LETTERS:
+    for letter in letters:
         ids = []
         for variant in (letter, f" {letter}", f"({letter}"):
             tokens = tokenizer.encode(variant, add_special_tokens=False)

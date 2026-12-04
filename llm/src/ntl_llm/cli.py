@@ -21,6 +21,7 @@ from ntl_llm.data import (
 from ntl_llm.experiments import EXPERIMENTS, experiment
 from ntl_llm.models import MODELS
 from ntl_llm.perturb import PERTURBATIONS
+from ntl_llm.prompt_variants.make_prompts import ORDERS, PROMPTS
 
 BUILT_SETS = ("ood-train-regen", "ood-kimi-nothink", *PERTURBATIONS)
 
@@ -34,6 +35,10 @@ def command_list(args) -> None:
         print(f"{e.name:20s} {', '.join(e.models):27s} {e.question}")
         if len(e.sets) > 1:
             print(f"{'':49s}sets: {', '.join(e.sets)}")
+    print("\nShared prompt variants (from make_prompts.py):")
+    for name in PROMPTS:
+        e = experiment(name)
+        print(f"{name:25s} {', '.join(e.models):27s} {e.decoding}")
 
 
 def command_sets(args) -> None:
@@ -126,7 +131,10 @@ def command_consistency(args) -> None:
 def command_run(args) -> None:
     from ntl_llm.run import ADAPTER_ROOT, OUTPUT_ROOT, run
 
-    e = experiment(args.experiment)
+    try:
+        e = experiment(args.experiment, shots=args.shots, order=args.order, seed=args.seed)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
     device = args.device or default_device()
     if device == "cpu" and not args.allow_cpu and args.limit_per_label is None:
         raise SystemExit("No GPU found. Use --limit-per-label for a CPU check, or --allow-cpu.")
@@ -219,7 +227,10 @@ def main() -> None:
 
     run = sub.add_parser("run", help="run one experiment with one model")
     run.add_argument("model", choices=sorted(MODELS))
-    run.add_argument("experiment", choices=sorted(EXPERIMENTS))
+    run.add_argument("experiment", metavar="EXPERIMENT", help="see ntl-llm list")
+    run.add_argument("--shots", type=int, choices=range(1, 6), help="shared prompt shots")
+    run.add_argument("--order", choices=ORDERS, help="shared prompt example order")
+    run.add_argument("--seed", type=int, help="shared prompt example seed")
     run.add_argument("--sets", nargs="+", help="evaluation sets (default: the experiment's)")
     run.add_argument("--folds", nargs="+", type=int, help="default: all folds")
     run.add_argument("--limit-per-label", type=int, help="at most N rows per fold and label")
