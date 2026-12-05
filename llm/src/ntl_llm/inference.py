@@ -44,13 +44,17 @@ def pad(sequences: list[list[int]], pad_id: int, device: str, left: bool = False
     return ids.to(device), mask.to(device)
 
 
-def last_token_logits(model, sequences: list[list[int]], pad_id: int, device: str) -> torch.Tensor:
-    """Float32 logits [batch, vocabulary] for the token after each sequence."""
+def last_token_logits(
+    model, sequences: list[list[int]], pad_id: int, device: str, *, classification: bool = False
+) -> torch.Tensor:
+    """Score the last unpadded hidden state with the class head or vocabulary head."""
     ids, mask = pad(sequences, pad_id, device)
     base = base_model(model)
     hidden = base.get_decoder()(input_ids=ids, attention_mask=mask, use_cache=False)[0]
     last = torch.tensor([len(s) - 1 for s in sequences], device=hidden.device)
     hidden = hidden[torch.arange(len(sequences), device=hidden.device), last]
+    if classification:
+        return base.classification_head(hidden.float()).float()
     logits = base.get_output_embeddings()(hidden).float()
     softcap = getattr(base.config, "final_logit_softcapping", None)
     return torch.tanh(logits / softcap) * softcap if softcap else logits
@@ -120,6 +124,20 @@ def score_letters(
             )
             out[f"p_valid@{key}"][rows] = mass.sum(dim=-1).cpu().numpy()
     return out
+
+
+@torch.no_grad()
+def score_classes(
+    model, sequences: list[list[int]], pad_id: int, device: str, max_tokens: int, max_rows: int
+) -> np.ndarray:
+    """Return log-probabilities in the standard label order."""
+    scores = np.empty((len(sequences), len(LABELS)), dtype=np.float32)
+    for rows in length_batches(list(map(len, sequences)), max_tokens, max_rows):
+        logits = last_token_logits(
+            model, [sequences[i] for i in rows], pad_id, device, classification=True
+        )
+        scores[rows] = F.log_softmax(logits, dim=-1).cpu().numpy()
+    return scores
 
 
 @torch.no_grad()

@@ -90,7 +90,7 @@ real matches. Build them with `ntl-llm sets` and `ntl-llm paraphrase`.
 | Question | Experiments |
 |---|---|
 | Q1 prompting | `zs` (main), `zs-minimal`, `zs-detailed`, `zs-name`, `zs-name-sample`, `fs1` (main), `fs1-shuffled`, `fs1-seed1`, `fs1-seed2`, `fs1-inline`, `fs2`, `fs4` |
-| Q2 fine-tuning | `lora` (main), `lora-r4`, `lora-r64`, `lora-attention`, `lora-full-attention`, `lora-2ep`, `lora-letters`, `full` (full fine-tuning, 0.8B only) |
+| Q2 fine-tuning | `lora` (main), `head`, `lora-head`, `lora-r4`, `lora-r64`, `lora-attention`, `lora-full-attention`, `lora-2ep`, `lora-letters`, `full` (full fine-tuning, 0.8B only) |
 | Q3 comparison | all, through the Part 1 ROPE script |
 | Q4 robustness | `zs`, `fs1`, `lora` on every evaluation set |
 
@@ -131,6 +131,23 @@ zero-shot prompt, so the model is never trained to reproduce the passage. Target
 the Gated DeltaNet layers; the tutorial's `q/k/v/o` set reaches only the 6 full-attention layers
 of the 24 in Qwen3.5-0.8B (`lora-full-attention` measures what that costs). Adapters are saved
 per fold under `artifacts/llm/adapters/` and reused by later runs of the same experiment.
+
+### Classification heads
+
+`head` trains an 18-class linear layer with Qwen frozen. `lora-head` trains that layer
+jointly with the rank-16 LoRA adapters. Both use the same zero-shot inputs and last
+unpadded hidden state as `lora`. Their cross-entropy uses the learned class scores.
+The run outputs keep the same label order and report accuracy, macro-F1, and log loss.
+
+From the repo root on Snellius, submit the fold 0 comparison after preparing the
+Part 3 environment and folds.
+
+```sh
+sbatch --export=ALL,REPO="$PWD" llm/snellius/q2-head-0.8b.sbatch
+```
+
+Pass `0 1 2 3 4` after the script name to run all five folds. Matching fold checkpoints
+are reused. Results are saved under `artifacts/llm/runs/qwen3.5-0.8b/{head,lora-head}/folds/`.
 
 ## Outputs
 

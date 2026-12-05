@@ -85,6 +85,9 @@ def fold_scores(frame: pd.DataFrame) -> dict[str, float | int | None]:
             "validation_log_loss": float(log_loss(gold, probs, labels=list(range(len(LABELS))))),
             "ece": expected_calibration_error(confidence, correct),
             "mean_confidence": float(confidence.mean()),
+        }
+    if "option_mass" in frame:
+        scores |= {
             "option_mass": float(frame["option_mass"].mean()),
             "greedy_accuracy": float((frame["greedy"] == frame["label"]).mean()),
             "greedy_valid_rate": float((frame["greedy"] != INVALID).mean()),

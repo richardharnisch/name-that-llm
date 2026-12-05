@@ -1,9 +1,9 @@
-"""Adapt a model to the task with LoRA, or with full fine-tuning for comparison.
+"""Adapt Qwen with a classification head, LoRA, or full fine-tuning.
 
-The training example is the zero-shot prompt, and the target is the answer letter. The loss is
-the cross-entropy of the next token at the end of the prompt, so it is supervised fine-tuning
-on the answer only: the model is not trained to reproduce the passage. With `loss="letters"`
-the softmax runs over the 18 letters only, which makes the model a plain 18-way classifier.
+All experiments use the zero-shot prompt as input. The original loss predicts the answer
+letter with the vocabulary head. The letter-restricted loss applies cross-entropy to the 18
+answer letters. The classification loss trains a linear head on the same hidden state, with
+one output per author model.
 
 LoRA keeps the pretrained weights fixed and learns, for each target matrix W (d x k), a
 low-rank update B A with A (r x k) and B (d x r). Only A and B get gradients and optimizer
@@ -21,8 +21,8 @@ from transformers import get_linear_schedule_with_warmup
 from ntl_llm.inference import last_token_logits
 from ntl_llm.models import LORA_TARGETS, base_model
 
-METHODS = ("lora", "full")
-LOSSES = ("vocabulary", "letters")
+METHODS = ("lora", "full", "head")
+LOSSES = ("vocabulary", "letters", "classification")
 
 
 @dataclass(frozen=True)
@@ -45,6 +45,8 @@ class TrainingConfig:
     def __post_init__(self):
         if self.method not in METHODS or self.loss not in LOSSES:
             raise ValueError(f"Use method in {METHODS} and loss in {LOSSES}.")
+        if self.method == "head" and self.loss != "classification":
+            raise ValueError("Head-only training requires the classification loss.")
         if self.targets not in LORA_TARGETS:
             raise ValueError(f"Unknown LoRA targets {self.targets!r}: use {sorted(LORA_TARGETS)}")
         if self.batch_size % self.micro_batch_size:
@@ -64,11 +66,17 @@ def prepare(model: torch.nn.Module, config: TrainingConfig) -> torch.nn.Module:
                 target_modules=list(LORA_TARGETS[config.targets]),
                 bias="none",
                 task_type="CAUSAL_LM",
+                modules_to_save=(
+                    ["classification_head"] if config.loss == "classification" else None
+                ),
             ),
         )
+    elif config.method == "head":
+        model.requires_grad_(False)
+        model.classification_head.requires_grad_(True)
+        return model.eval()
     else:
-        for parameter in model.parameters():
-            parameter.requires_grad_(True)
+        model.requires_grad_(True)
     if config.gradient_checkpointing:
         base_model(model).gradient_checkpointing_enable({"use_reentrant": False})
         if config.method == "lora":
@@ -113,6 +121,7 @@ def train(
     scheduler = get_linear_schedule_with_warmup(
         optimizer, round(config.warmup_ratio * total_steps), total_steps
     )
+    classification = config.loss == "classification"
     answer_tensor = torch.tensor(answer_ids, device=device)
     autocast = torch.autocast("cuda", dtype=torch.bfloat16, enabled=device.startswith("cuda"))
     stream = np.concatenate(
@@ -127,8 +136,16 @@ def train(
         for rows in micro_batches:
             targets = torch.as_tensor(labels[rows], device=device)
             with autocast:
-                logits = last_token_logits(model, [sequences[i] for i in rows], pad_id, device)
-            if config.loss == "letters":
+                logits = last_token_logits(
+                    model,
+                    [sequences[i] for i in rows],
+                    pad_id,
+                    device,
+                    classification=classification,
+                )
+            if classification:
+                loss = F.cross_entropy(logits, targets)
+            elif config.loss == "letters":
                 loss = F.cross_entropy(logits[:, answer_tensor], targets)
             else:
                 loss = F.cross_entropy(logits, answer_tensor[targets])

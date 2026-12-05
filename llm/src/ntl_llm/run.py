@@ -5,9 +5,12 @@ fold k, then predict every evaluation row that belongs to fold k (and every row 
 no fold). One run therefore gives 5 per-fold scores for each set.
 """
 
+import fcntl
 import gc
 import json
+from contextlib import nullcontext
 from dataclasses import asdict, replace
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,7 +22,7 @@ from transformers import GenerationConfig
 from ntl_llm.data import DATA_DIR, SET_DIR, load_folds, read_set, rows_for_fold
 from ntl_llm.experiments import Experiment
 from ntl_llm.finetune import parameter_counts, prepare, train
-from ntl_llm.inference import generate, parse_name, score_letters
+from ntl_llm.inference import generate, parse_name, score_classes, score_letters
 from ntl_llm.labels import INVALID, LABEL_IDS, LABELS, LETTERS
 from ntl_llm.metrics import save_run
 from ntl_llm.models import (
@@ -95,6 +98,12 @@ def predict(
                 max_tokens,
                 max_rows,
             )
+        elif experiment.decoding == "classify":
+            scores = {
+                "log_probs": score_classes(
+                    model, sequences, tokenizer.pad_token_id, device, max_tokens, max_rows
+                )
+            }
         else:
             config = GenerationConfig(
                 max_new_tokens=256 if experiment.prompt_variant is not None else 24,
@@ -115,7 +124,7 @@ def predict(
                 max_rows,
                 experiment.sample_seed + fold,
             )
-    if option_ids is not None:
+    if experiment.decoding in ("score", "classify"):
         log_probs = scores["log_probs"]
         frame["predicted"] = [LABELS[i] for i in log_probs.argmax(axis=1)]
         frame["confidence"] = np.exp(log_probs.max(axis=1))
@@ -126,11 +135,12 @@ def predict(
             calibrated -= np.logaddexp.reduce(calibrated, axis=1, keepdims=True)
             frame["calibrated_predicted"] = [LABELS[i] for i in calibrated.argmax(axis=1)]
             frame["calibrated_log_probs"] = list(calibrated.astype(np.float32))
-        frame["option_mass"] = scores["option_mass"]
-        frame["greedy"] = [LABELS[g] if g >= 0 else INVALID for g in scores["greedy"]]
-        for t, p in SAMPLING_GRID:
-            for kind in ("p_correct", "p_valid"):
-                frame[f"{kind}@{sampling_key(t, p)}"] = scores[f"{kind}@{sampling_key(t, p)}"]
+        if option_ids is not None:
+            frame["option_mass"] = scores["option_mass"]
+            frame["greedy"] = [LABELS[g] if g >= 0 else INVALID for g in scores["greedy"]]
+            for t, p in SAMPLING_GRID:
+                for kind in ("p_correct", "p_valid"):
+                    frame[f"{kind}@{sampling_key(t, p)}"] = scores[f"{kind}@{sampling_key(t, p)}"]
     else:
         if experiment.prompt_variant is not None:
             frame["predicted"] = [
@@ -184,25 +194,41 @@ def fine_tuned_model(
     retrain: bool,
     max_steps: int | None,
 ):
-    """Train the fold's adapter, or load it if an earlier run saved it."""
+    """Train the fold model or restore a matching checkpoint."""
     config = experiment.training
+    classification = config.loss == "classification"
+    cached = config.method in ("lora", "head") and (not classification or max_steps is None)
+    adapter = adapter_dir if config.method == "lora" else None
+    weights = adapter_dir / "classification_head.pt"
     info_path = adapter_dir / "training.json"
-    if config.method == "lora" and info_path.is_file() and not retrain:
+    if classification:
+        rows = pd.util.hash_pandas_object(train_rows[["id", "model", "text"]], index=False)
+        signature = sha256(rows.to_numpy().tobytes())
+        signature.update(f"{spec.revision}:{dtype}".encode())
+        training_digest = signature.hexdigest()
+    else:
+        training_digest = None
+    if cached and info_path.is_file() and not retrain:
         info = json.loads(info_path.read_text("utf-8"))
         if (
             info.get("config") == asdict(config)
             and info.get("max_steps") is None
+            and info.get("training_digest") == training_digest
             and info["training"]["train_rows"] == len(train_rows)
+            and (config.method != "head" or weights.is_file())
         ):
-            print(f"Loading the saved adapter {adapter_dir}", flush=True)
-            return load_model(spec, device, dtype, adapter=adapter_dir), info
-        print(
-            "The saved adapter was trained with another configuration; training again.",
-            flush=True,
-        )
+            print(f"Loading the saved checkpoint {adapter_dir}", flush=True)
+            model = load_model(spec, device, dtype, adapter=adapter, classification=classification)
+            if config.method == "head":
+                state = torch.load(weights, map_location=device, weights_only=True)
+                model.classification_head.load_state_dict(state)
+            return model, info
+        print("The saved checkpoint was trained with different settings or inputs.", flush=True)
     # Full fine-tuning keeps float32 master weights and computes in bfloat16.
     load_dtype = torch.float32 if config.method == "full" else dtype
-    model = prepare(load_model(spec, device, load_dtype), config)
+    if classification:
+        torch.manual_seed(config.seed)
+    model = prepare(load_model(spec, device, load_dtype, classification=classification), config)
     sequences = [
         prompt_ids(tokenizer, spec, messages(text, experiment.prompt, train_rows.iloc[:0]))
         for text in train_rows["text"]
@@ -213,7 +239,7 @@ def fine_tuned_model(
             model,
             sequences,
             labels,
-            answer_token_ids(tokenizer),
+            [] if classification else answer_token_ids(tokenizer),
             config,
             pad_id=tokenizer.pad_token_id,
             device=device,
@@ -227,9 +253,18 @@ def fine_tuned_model(
         "max_steps": max_steps,
         "history": history,
     }
-    if config.method == "lora":
-        model.save_pretrained(adapter_dir)
-        info_path.write_text(json.dumps(info, indent=2) + "\n", "utf-8")
+    if classification:
+        info["training_digest"] = training_digest
+    if cached:
+        # Only a checkpoint with a completed training record can be reused.
+        info_path.unlink(missing_ok=True)
+        if config.method == "lora":
+            model.save_pretrained(adapter_dir)
+        else:
+            torch.save(model.classification_head.state_dict(), weights)
+        manifest = info_path.with_suffix(".tmp")
+        manifest.write_text(json.dumps(info, indent=2) + "\n", "utf-8")
+        manifest.replace(info_path)
     return model, info
 
 
@@ -298,17 +333,24 @@ def run(
         training_info = {}
         if experiment.training is not None:
             adapter_dir = adapter_root / model_key / experiment.name / f"fold-{fold}"
-            model, training_info = fine_tuned_model(
-                spec,
-                tokenizer,
-                experiment,
-                train_rows,
-                adapter_dir,
-                device=device,
-                dtype=torch_dtype,
-                retrain=retrain,
-                max_steps=max_steps,
-            )
+            lock = nullcontext()
+            if experiment.training.method in ("lora", "head"):
+                adapter_dir.mkdir(parents=True, exist_ok=True)
+                lock = (adapter_dir / ".train.lock").open("a")
+            with lock as handle:
+                if handle is not None:
+                    fcntl.flock(handle, fcntl.LOCK_EX)
+                model, training_info = fine_tuned_model(
+                    spec,
+                    tokenizer,
+                    experiment,
+                    train_rows,
+                    adapter_dir,
+                    device=device,
+                    dtype=torch_dtype,
+                    retrain=retrain,
+                    max_steps=max_steps,
+                )
         elif model is None:
             model = load_model(spec, device, torch_dtype)
         if variant is None:

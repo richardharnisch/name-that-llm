@@ -29,7 +29,7 @@ class Experiment:
     name: str
     question: str
     prompt: PromptConfig = field(default_factory=PromptConfig)
-    decoding: str = "score"  # "score": letter probabilities; "greedy"/"sample": generate a name
+    decoding: str = "score"  # "score" for letters, "classify" for a head, or generate text
     temperature: float = 1.0
     top_p: float = 1.0
     sample_seed: int = 0
@@ -39,11 +39,14 @@ class Experiment:
     prompt_variant: Settings | None = None
 
     def __post_init__(self):
+        classification = self.training is not None and self.training.loss == "classification"
+        if (self.decoding == "classify") != classification:
+            raise ValueError(f"{self.name}: the classification head requires 'classify' decoding.")
         if self.prompt_variant is not None:
             expected = "greedy" if self.prompt_variant.prompt in REASONING_PROMPTS else "score"
             if self.training is not None or self.decoding != expected:
                 raise ValueError(f"{self.name}: this prompt variant uses {expected} inference.")
-        elif (self.decoding == "score") != (self.prompt.framing == "letter"):
+        elif (self.decoding in ("score", "classify")) != (self.prompt.framing == "letter"):
             raise ValueError(f"{self.name}: use decoding 'score' with framing 'letter' only.")
         if self.training is not None and (self.prompt.shots or self.prompt.framing != "letter"):
             raise ValueError(f"{self.name}: fine-tuning uses the zero-shot letter prompt.")
@@ -121,6 +124,18 @@ EXPERIMENTS = {
             "Q2 main LoRA system: rank 16, all linear layers, 1 epoch",
             training=LORA,
             sets=ROBUSTNESS_SETS,
+        ),
+        Experiment(
+            "head",
+            "Q2 train a linear classification head with the Qwen backbone frozen",
+            decoding="classify",
+            training=replace(LORA, method="head", loss="classification"),
+        ),
+        Experiment(
+            "lora-head",
+            "Q2 train a linear classification head and LoRA adapters jointly",
+            decoding="classify",
+            training=replace(LORA, loss="classification"),
         ),
         Experiment("lora-r4", "Q2 LoRA rank 4", training=replace(LORA, rank=4, alpha=8)),
         Experiment("lora-r64", "Q2 LoRA rank 64", training=replace(LORA, rank=64, alpha=128)),

@@ -17,7 +17,7 @@ from pathlib import Path
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, PreTrainedTokenizerBase
 
-from ntl_llm.labels import LETTERS
+from ntl_llm.labels import LABELS, LETTERS
 
 # LoRA target sets. Module names come from transformers' modeling_qwen3_5.py.
 FULL_ATTENTION = ("q_proj", "k_proj", "v_proj", "o_proj")  # only every 4th layer has these
@@ -73,9 +73,18 @@ def load_tokenizer(spec: ModelSpec) -> PreTrainedTokenizerBase:
 
 
 def load_model(
-    spec: ModelSpec, device: str, dtype: torch.dtype, adapter: Path | None = None
+    spec: ModelSpec,
+    device: str,
+    dtype: torch.dtype,
+    adapter: Path | None = None,
+    *,
+    classification: bool = False,
 ) -> torch.nn.Module:
     model = AutoModelForCausalLM.from_pretrained(spec.repo, revision=spec.revision, dtype=dtype)
+    if classification:
+        model.classification_head = torch.nn.Linear(
+            model.config.get_text_config().hidden_size, len(LABELS)
+        )
     model.to(device)
     if adapter is not None:
         from peft import PeftModel
