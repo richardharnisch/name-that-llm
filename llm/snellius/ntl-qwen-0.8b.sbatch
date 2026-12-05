@@ -56,7 +56,13 @@ for dataset in "$@"; do
     esac
 done
 
-for experiment in zs fs1 lora; do
+read -r -a experiments <<< "${NTL_EXPERIMENTS:-zs fs1 lora}"
+run_paths=()
+if [[ -n "${NTL_RUN_ROOT:-}" ]]; then
+    run_paths=(--output "$NTL_RUN_ROOT/runs" --adapters "$NTL_RUN_ROOT/adapters")
+fi
+
+for experiment in "${experiments[@]}"; do
     srun uv run --project llm --no-sync ntl-llm run qwen3.5-0.8b "$experiment" \
-        --device cuda --folds 0 1 2 3 4 --sets "$@"
+        --device cuda --folds 0 1 2 3 4 --sets "$@" "${run_paths[@]}"
 done

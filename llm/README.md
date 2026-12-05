@@ -52,6 +52,31 @@ sbatch --time=10:00:00 llm/snellius/ntl-qwen-0.8b.sbatch folds typography paraph
 Set `PROJDIR` to a writable project directory before submission to store the model and
 package caches there. For additional jobs, see `llm/snellius/`.
 
+### Full comparison with checkpoint selection
+
+```sh
+sbatch --export=ALL,REPO="$PWD" llm/snellius/qwen-0.8b-full.sbatch
+```
+
+This runs six Qwen3.5-0.8B systems on the five original folds, typography, and DIPPER.
+The job uses the prepared Part 3 environment and builds the two robustness sets if needed.
+
+| Experiment | Settings |
+|---|---|
+| `zs` | Zero-shot A–R multiple choice |
+| `fs1-matched`, `fs2-matched`, `fs3-matched` | One, two, or three examples per label. Each count adds examples to the same seeded list for each label. |
+| `head-selected` | Frozen Qwen plus a linear head, up to 20 epochs at learning rate `1e-3` |
+| `lora-head-selected` | Qwen plus rank-16 LoRA and the linear head, up to 10 epochs at learning rate `2e-4` |
+
+For each outer fold, the two trained systems reserve about one fifth of the training rows
+in whole prompt groups. They select the checkpoint with the highest accuracy on these
+prompts, using lower log loss to break ties. Training stops after four epochs without
+improvement. The selected checkpoint then scores the outer fold and its edited passages.
+Each fold's metrics record the selected epoch and the inner validation score.
+
+Outputs go to `artifacts/llm/full-study/job-<job-id>/{runs,adapters}/`. Set `NTL_RUN_ROOT`
+to a previous run directory to reuse its matching checkpoints after an interrupted job.
+
 ## The experiment
 
 - **Task:** 18-way classification; chance is 5.6%. The folds are the Part 1 folds

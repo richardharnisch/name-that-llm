@@ -19,9 +19,9 @@ import pandas as pd
 import torch
 from transformers import GenerationConfig
 
-from ntl_llm.data import DATA_DIR, SET_DIR, load_folds, read_set, rows_for_fold
+from ntl_llm.data import DATA_DIR, SET_DIR, inner_split, load_folds, read_set, rows_for_fold
 from ntl_llm.experiments import Experiment
-from ntl_llm.finetune import parameter_counts, prepare, train
+from ntl_llm.finetune import InnerValidation, parameter_counts, prepare, train
 from ntl_llm.inference import generate, parse_name, score_classes, score_letters
 from ntl_llm.labels import INVALID, LABEL_IDS, LABELS, LETTERS
 from ntl_llm.metrics import save_run
@@ -194,10 +194,13 @@ def fine_tuned_model(
     retrain: bool,
     max_steps: int | None,
     save_checkpoint: bool = True,
+    inner_rows: pd.DataFrame | None = None,
 ):
     """Train the fold model or restore a matching checkpoint."""
     config = experiment.training
     classification = config.loss == "classification"
+    if bool(experiment.validation_patience) != (inner_rows is not None):
+        raise ValueError("Checkpoint selection requires an inner validation split.")
     cached = (
         save_checkpoint and config.method in ("lora", "head")
         and (not classification or max_steps is None)
@@ -209,6 +212,12 @@ def fine_tuned_model(
         rows = pd.util.hash_pandas_object(train_rows[["id", "model", "text"]], index=False)
         signature = sha256(rows.to_numpy().tobytes())
         signature.update(f"{spec.revision}:{dtype}".encode())
+        if inner_rows is not None:
+            selection_rows = pd.util.hash_pandas_object(
+                inner_rows[["id", "model", "text"]], index=False
+            )
+            signature.update(selection_rows.to_numpy().tobytes())
+            signature.update(str(experiment.validation_patience).encode())
         training_digest = signature.hexdigest()
     else:
         training_digest = None
@@ -233,11 +242,23 @@ def fine_tuned_model(
     if classification:
         torch.manual_seed(config.seed)
     model = prepare(load_model(spec, device, load_dtype, classification=classification), config)
-    sequences = [
-        prompt_ids(tokenizer, spec, messages(text, experiment.prompt, train_rows.iloc[:0]))
-        for text in train_rows["text"]
-    ]
+    no_demos = train_rows.iloc[:0]
+
+    def encode_rows(rows: pd.DataFrame) -> list[list[int]]:
+        return [
+            prompt_ids(tokenizer, spec, messages(text, experiment.prompt, no_demos))
+            for text in rows["text"]
+        ]
+
+    sequences = encode_rows(train_rows)
     labels = train_rows["model"].map(LABEL_IDS).to_numpy()
+    validation = None
+    if inner_rows is not None:
+        validation = InnerValidation(
+            encode_rows(inner_rows),
+            inner_rows["model"].map(LABEL_IDS).to_numpy(),
+            experiment.validation_patience,
+        )
     with Usage(device) as usage:
         history, tokens = train(
             model,
@@ -248,6 +269,7 @@ def fine_tuned_model(
             pad_id=tokenizer.pad_token_id,
             device=device,
             max_steps=max_steps,
+            validation=validation,
         )
     model.eval()
     info = {
@@ -259,6 +281,24 @@ def fine_tuned_model(
     }
     if classification:
         info["training_digest"] = training_digest
+    if inner_rows is not None:
+        best = max(
+            (entry for entry in history if "inner_accuracy" in entry),
+            key=lambda entry: (entry["inner_accuracy"], -entry["inner_log_loss"]),
+        )
+        info["inner_validation"] = {
+            "selected_epoch": best["epoch"],
+            "selected_step": best["step"],
+            "accuracy": best["inner_accuracy"],
+            "log_loss": best["inner_log_loss"],
+            "rows": len(inner_rows),
+            "prompt_ids": sorted(inner_rows["prompt_id"].unique()),
+        }
+        print(
+            f"Selected epoch {best['epoch']:g} at {best['inner_accuracy']:.2%} "
+            "inner validation accuracy.",
+            flush=True,
+        )
     if cached:
         # Only a checkpoint with a completed training record can be reused.
         info_path.unlink(missing_ok=True)
@@ -296,6 +336,11 @@ def run(
     spec = model_spec(model_key)
     torch_dtype = resolve_dtype(dtype, device)
     all_folds = load_folds(data_dir)
+    if experiment.validation_patience:
+        if "prompt_id" not in all_folds:
+            raise ValueError("Checkpoint selection requires prompt IDs in folds.csv.")
+        if all_folds[["prompt_id", "fold"]].drop_duplicates()["prompt_id"].duplicated().any():
+            raise ValueError("Checkpoint selection requires prompt-disjoint outer folds.")
     evaluation = {}
     for name in sets:
         try:
@@ -333,9 +378,13 @@ def run(
         if not fold_sets:
             continue
         training_frame = all_folds[all_folds["fold"] != fold]
-        train_rows = limit_rows(training_frame, limit_per_label, by=("model",))
         training_info = {}
         if experiment.training is not None:
+            fit_rows, inner_rows = training_frame, None
+            if experiment.validation_patience:
+                fit_rows, inner_rows = inner_split(training_frame)
+                inner_rows = limit_rows(inner_rows, limit_per_label, by=("model",))
+            train_rows = limit_rows(fit_rows, limit_per_label, by=("model",))
             adapter_dir = adapter_root / model_key / experiment.name / f"fold-{fold}"
             lock = nullcontext()
             if experiment.training.method in ("lora", "head"):
@@ -354,6 +403,7 @@ def run(
                     dtype=torch_dtype,
                     retrain=retrain,
                     max_steps=max_steps,
+                    inner_rows=inner_rows,
                 )
         elif model is None:
             model = load_model(spec, device, torch_dtype)
@@ -404,6 +454,8 @@ def run(
                 if training_info
                 else {}
             )
+            if "inner_validation" in training_info:
+                resources[name][fold]["inner_validation"] = training_info["inner_validation"]
         if experiment.training is not None:
             model = None
             gc.collect()

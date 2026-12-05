@@ -18,7 +18,7 @@ import torch
 import torch.nn.functional as F
 from transformers import get_linear_schedule_with_warmup
 
-from ntl_llm.inference import last_token_logits
+from ntl_llm.inference import last_token_logits, score_classes
 from ntl_llm.models import LORA_TARGETS, base_model
 
 METHODS = ("lora", "full", "head")
@@ -92,6 +92,13 @@ def parameter_counts(model: torch.nn.Module) -> dict[str, int]:
     }
 
 
+@dataclass(frozen=True)
+class InnerValidation:
+    sequences: list[list[int]]
+    labels: np.ndarray
+    patience: int
+
+
 def train(
     model: torch.nn.Module,
     sequences: list[list[int]],
@@ -103,11 +110,9 @@ def train(
     device: str,
     max_steps: int | None = None,
     log_every: int = 10,
+    validation: InnerValidation | None = None,
 ) -> tuple[list[dict], int]:
-    """Train in place. Return the loss history and the number of tokens processed.
-
-    The validation data is never used: training runs for a fixed number of steps.
-    """
+    """Train in place and restore the best checkpoint if inner validation is supplied."""
     rng = np.random.default_rng(config.seed)
     torch.manual_seed(config.seed)
     steps_per_epoch = math.ceil(len(sequences) / config.batch_size)
@@ -126,6 +131,10 @@ def train(
     autocast = torch.autocast("cuda", dtype=torch.bfloat16, enabled=device.startswith("cuda"))
     order = rng.permutation(len(sequences))
     history, running, tokens = [], [], 0
+    best_score = (-math.inf, -math.inf)
+    best_weights = []
+    stale_epochs = 0
+    epoch_loss, epoch_rows = 0.0, 0
     for step in range(total_steps):
         step_in_epoch = step % steps_per_epoch
         if step and step_in_epoch == 0:
@@ -158,12 +167,39 @@ def train(
         scheduler.step()
         optimizer.zero_grad(set_to_none=True)
         running.append(step_loss)
-        if (step + 1) % log_every == 0 or step + 1 == total_steps:
+        epoch_end = step_in_epoch + 1 == steps_per_epoch or step + 1 == total_steps
+        inner_scores = {}
+        epoch_loss += step_loss * len(batch)
+        epoch_rows += len(batch)
+        if validation is not None and epoch_end:
+            was_training = model.training
+            log_probs = score_classes(
+                model.eval(), validation.sequences, pad_id, device, max_tokens=32768, max_rows=64
+            )
+            model.train(was_training)
+            accuracy = float((log_probs.argmax(axis=1) == validation.labels).mean())
+            loss = float(-log_probs[np.arange(len(validation.labels)), validation.labels].mean())
+            if not math.isfinite(loss):
+                raise ValueError("Inner validation produced a non-finite log loss.")
+            inner_scores = {
+                "epoch_train_loss": epoch_loss / epoch_rows,
+                "inner_accuracy": accuracy,
+                "inner_log_loss": loss,
+            }
+            score = (accuracy, -loss)
+            if score > best_score:
+                best_score = score
+                best_weights = [param.detach().cpu().clone() for param in trainable]
+                stale_epochs = 0
+            else:
+                stale_epochs += 1
+        if inner_scores or (step + 1) % log_every == 0 or step + 1 == total_steps:
             entry = {
                 "step": step + 1,
                 "epoch": round((step + 1) / steps_per_epoch, 3),
                 "train_loss": float(np.mean(running)),
                 "learning_rate": scheduler.get_last_lr()[0],
+                **inner_scores,
             }
             history.append(entry)
             running = []
@@ -172,4 +208,18 @@ def train(
                 f"loss {entry['train_loss']:.4f}  lr {entry['learning_rate']:.2e}",
                 flush=True,
             )
+            if inner_scores:
+                print(
+                    f"Inner validation accuracy {accuracy:.2%}, log loss {loss:.4f}",
+                    flush=True,
+                )
+        if epoch_end:
+            epoch_loss, epoch_rows = 0.0, 0
+        if validation is not None and stale_epochs >= validation.patience:
+            print(f"Early stopping after {stale_epochs} epochs without improvement.", flush=True)
+            break
+    if best_weights:
+        with torch.no_grad():
+            for param, weights in zip(trainable, best_weights, strict=True):
+                param.copy_(weights)
     return history, tokens

@@ -52,6 +52,7 @@ class PromptConfig:
     demo_order: str = "grouped"  # "grouped": label order A to R; "shuffled": random order.
     demo_format: str = "turns"  # "turns": one user/assistant turn pair for each demonstration.
     demo_seed: int = 0  # Selects which training passages become demonstrations.
+    nested_shots: bool = False
 
     def __post_init__(self):
         if self.instruction not in INSTRUCTIONS:
@@ -93,7 +94,12 @@ def select_demonstrations(train: pd.DataFrame, config: PromptConfig) -> pd.DataF
         rows = train[train["model"] == label].sort_values("id")
         if len(rows) < config.shots:
             raise ValueError(f"{label} has only {len(rows)} training passages.")
-        parts.append(rows.iloc[np.sort(rng.choice(len(rows), config.shots, replace=False))])
+        if config.nested_shots:
+            # Shuffle once per label. Each shot count takes a prefix of that same order.
+            indices = rng.permutation(len(rows))[:config.shots]
+        else:
+            indices = np.sort(rng.choice(len(rows), config.shots, replace=False))
+        parts.append(rows.iloc[indices])
     demos = pd.concat(parts, ignore_index=True)
     if config.demo_order == "shuffled":
         demos = demos.iloc[rng.permutation(len(demos))].reset_index(drop=True)

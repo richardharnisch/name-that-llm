@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from sklearn.model_selection import StratifiedGroupKFold
 
 from ntl_llm.labels import LABELS
 from ntl_llm.perturb import PERTURBATIONS
@@ -35,6 +36,22 @@ def load_folds(data_dir: Path = DATA_DIR) -> pd.DataFrame:
     if set(frame["model"]) != set(LABELS):
         raise ValueError(f"{path} must contain exactly the 18 labels of ntl_llm.labels.LABELS.")
     return frame
+
+
+def inner_split(training: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Reserve about a fifth of the outer training rows in whole prompt groups."""
+    if "prompt_id" not in training or training["prompt_id"].eq("").any():
+        raise ValueError("Inner validation requires a prompt_id for every training passage.")
+    if training["prompt_id"].nunique() < 5:
+        raise ValueError("Inner validation requires at least five training prompts.")
+    rows = training.sort_values("id")
+    labels = set(LABELS)
+    splitter = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=DEFAULT_SEED)
+    for fit, validation in splitter.split(rows, rows["model"], groups=rows["prompt_id"]):
+        train_rows, validation_rows = rows.iloc[fit], rows.iloc[validation]
+        if set(train_rows["model"]) == set(validation_rows["model"]) == labels:
+            return train_rows, validation_rows
+    raise ValueError("Could not split training prompts with all labels on both sides.")
 
 
 def fold_validation_set(folds: pd.DataFrame) -> pd.DataFrame:

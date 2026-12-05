@@ -37,9 +37,12 @@ class Experiment:
     sets: tuple[str, ...] = ("folds",)
     models: tuple[str, ...] = BOTH
     prompt_variant: Settings | None = None
+    validation_patience: int = 0
 
     def __post_init__(self):
         classification = self.training is not None and self.training.loss == "classification"
+        if self.validation_patience < 0 or (self.validation_patience and not classification):
+            raise ValueError(f"{self.name}: early stopping requires a trained classification head.")
         if (self.decoding == "classify") != classification:
             raise ValueError(f"{self.name}: the classification head requires 'classify' decoding.")
         if self.prompt_variant is not None:
@@ -118,6 +121,14 @@ EXPERIMENTS = {
         ),
         Experiment("fs2", "Q1 demonstration number: 2 per label", replace(ONE_SHOT, shots=2)),
         Experiment("fs4", "Q1 demonstration number: 4 per label", replace(ONE_SHOT, shots=4)),
+        *(
+            Experiment(
+                f"fs{shots}-matched",
+                f"Q1 {shots} demonstrations per label with a shared example pool",
+                replace(ONE_SHOT, shots=shots, nested_shots=True),
+            )
+            for shots in (1, 2, 3)
+        ),
         # Q2: fine-tuning.
         Experiment(
             "lora",
@@ -136,6 +147,22 @@ EXPERIMENTS = {
             "Q2 train a linear classification head and LoRA adapters jointly",
             decoding="classify",
             training=replace(LORA, loss="classification"),
+        ),
+        Experiment(
+            "head-selected",
+            "Q2 frozen backbone and head with prompt-held-out checkpoint selection",
+            decoding="classify",
+            training=replace(
+                LORA, method="head", loss="classification", epochs=20, learning_rate=1e-3
+            ),
+            validation_patience=4,
+        ),
+        Experiment(
+            "lora-head-selected",
+            "Q2 LoRA and head with prompt-held-out checkpoint selection",
+            decoding="classify",
+            training=replace(LORA, loss="classification", epochs=10),
+            validation_patience=4,
         ),
         Experiment("lora-r4", "Q2 LoRA rank 4", training=replace(LORA, rank=4, alpha=8)),
         Experiment("lora-r64", "Q2 LoRA rank 64", training=replace(LORA, rank=64, alpha=128)),
