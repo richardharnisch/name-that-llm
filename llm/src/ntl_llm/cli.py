@@ -1,4 +1,4 @@
-"""Command line: `ntl-llm list|sets|check|run|paraphrase`. Run it from the repository root."""
+"""Run the Part 3 command-line tools from the repository root."""
 
 import argparse
 import json
@@ -158,6 +158,24 @@ def command_run(args) -> None:
     )
 
 
+def command_overfit(args) -> None:
+    from ntl_llm.overfit import overfit
+
+    try:
+        overfit(
+            args.model,
+            fold=args.fold,
+            per_label=args.per_label,
+            epochs=args.epochs,
+            learning_rate=args.learning_rate,
+            device=args.device or default_device(),
+            data_dir=args.data_dir,
+            output=args.output,
+        )
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
+
+
 def command_paraphrase(args) -> None:
     from ntl_llm.paraphrase import Dipper, quality
 
@@ -245,6 +263,16 @@ def main() -> None:
     run.add_argument("--output", type=Path, help="default: artifacts/llm/runs")
     run.add_argument("--adapters", type=Path, help="default: artifacts/llm/adapters")
     run.set_defaults(func=command_run)
+
+    overfit = sub.add_parser("overfit", help="fit both heads on the same small training subset")
+    overfit.add_argument("model", choices=sorted(MODELS))
+    overfit.add_argument("--fold", type=int, default=0, help="fold excluded from the subset")
+    overfit.add_argument("--per-label", type=int, default=8, help="training passages per label")
+    overfit.add_argument("--epochs", type=int, default=20, help="training epochs")
+    overfit.add_argument("--learning-rate", type=float, default=2e-4)
+    overfit.add_argument("--device")
+    overfit.add_argument("--output", type=Path, required=True, help="directory for diagnostics")
+    overfit.set_defaults(func=command_overfit)
 
     cons = sub.add_parser(
         "consistency", help="compare predictions on original and perturbed passages"

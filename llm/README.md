@@ -149,6 +149,22 @@ sbatch --export=ALL,REPO="$PWD" llm/snellius/q2-head-0.8b.sbatch
 Pass `0 1 2 3 4` after the script name to run all five folds. Matching fold checkpoints
 are reused. Results are saved under `artifacts/llm/runs/qwen3.5-0.8b/{head,lora-head}/folds/`.
 
+### Training-subset diagnostic
+
+The overfit job trains `head` and then `lora-head` on the same balanced sample from the
+training folds. It scores the same passages after training. The default sample holds
+eight passages per label (144 total), drawn from the training side of fold 0. Both
+configurations run for 20 epochs at the original learning rate of `2e-4`.
+
+```sh
+sbatch --export=ALL,REPO="$PWD" llm/snellius/q2-overfit-0.8b.sbatch
+```
+
+Append `--epochs 40 --learning-rate 5e-4` to change the budget for both configurations.
+Each job writes training accuracy, log loss, training history, and predictions under
+`artifacts/llm/overfit/qwen3.5-0.8b/job-<job-id>/`. Use the validation runs for
+generalization scores.
+
 ## Outputs
 
 Per model, experiment and set, under `artifacts/llm/runs/<model>/<experiment>/<set>/`:

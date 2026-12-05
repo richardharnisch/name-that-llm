@@ -193,11 +193,15 @@ def fine_tuned_model(
     dtype: torch.dtype,
     retrain: bool,
     max_steps: int | None,
+    save_checkpoint: bool = True,
 ):
     """Train the fold model or restore a matching checkpoint."""
     config = experiment.training
     classification = config.loss == "classification"
-    cached = config.method in ("lora", "head") and (not classification or max_steps is None)
+    cached = (
+        save_checkpoint and config.method in ("lora", "head")
+        and (not classification or max_steps is None)
+    )
     adapter = adapter_dir if config.method == "lora" else None
     weights = adapter_dir / "classification_head.pt"
     info_path = adapter_dir / "training.json"

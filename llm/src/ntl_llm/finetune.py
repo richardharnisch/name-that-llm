@@ -124,12 +124,14 @@ def train(
     classification = config.loss == "classification"
     answer_tensor = torch.tensor(answer_ids, device=device)
     autocast = torch.autocast("cuda", dtype=torch.bfloat16, enabled=device.startswith("cuda"))
-    stream = np.concatenate(
-        [rng.permutation(len(sequences)) for _ in range(math.ceil(config.epochs) + 1)]
-    )
+    order = rng.permutation(len(sequences))
     history, running, tokens = [], [], 0
     for step in range(total_steps):
-        batch = stream[step * config.batch_size : (step + 1) * config.batch_size]
+        step_in_epoch = step % steps_per_epoch
+        if step and step_in_epoch == 0:
+            order = rng.permutation(len(sequences))
+        start = step_in_epoch * config.batch_size
+        batch = order[start : start + config.batch_size]
         tokens += sum(len(sequences[i]) for i in batch)
         micro_batches = np.array_split(batch, math.ceil(len(batch) / config.micro_batch_size))
         step_loss = 0.0
