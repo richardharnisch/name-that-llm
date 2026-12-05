@@ -23,8 +23,34 @@ uv run --project llm ntl-llm check qwen3.5-0.8b             # tokens and prompt 
 uv run --project llm ntl-llm check qwen3.5-0.8b --model-load --passages 8  # + batching check
 ```
 
-Run the commands from the repository root: `data/` and `artifacts/` are relative paths. On
-Snellius, use `llm/snellius/setup.sh` once and then submit the job scripts in `llm/snellius/`.
+Run the commands from the repository root so they can find `data/` and `artifacts/`.
+
+### Snellius baseline job
+
+From the repository root on the Snellius login node, install the locked environment,
+prepare the folds if needed, and submit the 0.8B baseline job.
+
+```sh
+uv sync --locked --project llm
+if [ ! -s data/folds.csv ]; then
+    uv run --locked ntl-download --data-only
+fi
+sbatch llm/snellius/ntl-qwen-0.8b.sbatch
+```
+
+The job runs `zs`, `fs1`, and `lora` on all five folds. Slurm writes
+`ntl-qwen-08b-<job-id>.out` in the submission directory. The experiment files go to
+`artifacts/llm/runs/qwen3.5-0.8b/`.
+
+To also evaluate the typography and DIPPER sets, pass the set names. The job
+prepares those sets if they are missing.
+
+```sh
+sbatch --time=10:00:00 llm/snellius/ntl-qwen-0.8b.sbatch folds typography paraphrase-dipper
+```
+
+Set `PROJDIR` to a writable project directory before submission to store the model and
+package caches there. For additional jobs, see `llm/snellius/`.
 
 ## The experiment
 
