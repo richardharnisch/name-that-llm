@@ -1,0 +1,28 @@
+#!/bin/bash
+# Pipeline and speed test: LoRA on 20k training passages, 1 epoch.
+# Submit from the repo root: sbatch big-data-approach/qwen3-lora/jobs/train_20k.job
+#SBATCH --job-name=qwen3-20k
+#SBATCH --partition=gpu_a100
+#SBATCH --gpus=1
+#SBATCH --cpus-per-task=18
+#SBATCH --time=01:30:00
+#SBATCH --output=big-data-approach/qwen3-lora/logs/%x-%j.out
+
+set -euo pipefail
+PROJECT_DIR=${PROJECT_DIR:-/projects/0/gusr0466/$USER}
+export HF_HOME=${HF_HOME:-$PROJECT_DIR/hf-cache}
+export HF_HUB_OFFLINE=1          # weights are already in the cache; compute nodes need no internet
+export TOKENIZERS_PARALLELISM=false
+VENV=${VENV:-$PROJECT_DIR/venv-qwen3}
+RUN=qwen3-8b-lora-20k
+HERE=big-data-approach/qwen3-lora
+
+mkdir -p "$PROJECT_DIR/qwen3-lora"
+date '+[%H:%M:%S-%d/%m/%y]'
+nvidia-smi --query-gpu=name,memory.total --format=csv
+"$VENV/bin/python" $HERE/train.py \
+  --train-size 20000 --epochs 1 \
+  --output $HERE/results/$RUN.json \
+  --save-predictions "$PROJECT_DIR/qwen3-lora/$RUN-predictions.npz" \
+  --save-adapter "$PROJECT_DIR/qwen3-lora/$RUN-adapter"
+date '+[%H:%M:%S-%d/%m/%y]'

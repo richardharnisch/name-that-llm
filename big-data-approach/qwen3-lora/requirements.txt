@@ -1,0 +1,13 @@
+# Packages for the Qwen3 LoRA run on a Linux GPU machine (Snellius).
+# Kept apart from the repo's pyproject.toml, which installs CPU-only torch.
+# On Linux, the default torch wheel from PyPI includes CUDA.
+torch>=2.6,<3
+transformers>=4.56,<5
+peft>=0.17,<1
+accelerate>=1.0
+numpy>=2.0,<3
+pandas>=2.2,<3
+pyarrow>=18
+scikit-learn>=1.6,<2
+huggingface_hub
+kaggle

@@ -1,0 +1,48 @@
+#!/bin/bash
+# One-time setup on a Snellius login node. Run from the repo root:
+#   bash big-data-approach/qwen3-lora/setup_snellius.sh
+# Needs a Kaggle API token in ~/.kaggle/kaggle.json (chmod 600). Never commit it.
+# Each step is skipped if its output already exists, so the script is safe to run again.
+set -euo pipefail
+
+PROJECT_DIR=${PROJECT_DIR:-/projects/0/gusr0466/$USER}
+export HF_HOME=${HF_HOME:-$PROJECT_DIR/hf-cache}
+VENV=${VENV:-$PROJECT_DIR/venv-qwen3}
+REPO=$(git rev-parse --show-toplevel)
+RAW=$REPO/big-data-approach/data/raw
+mkdir -p "$PROJECT_DIR" "$HF_HOME" "$RAW"
+
+stamp() { date '+[%H:%M:%S]'; }
+
+# 1. Python environment (about 3 GB of packages, mostly torch with CUDA).
+if ! command -v uv >/dev/null; then
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  export PATH="$HOME/.local/bin:$PATH"
+fi
+if [ ! -x "$VENV/bin/python" ]; then
+  echo "$(stamp) Creating environment in $VENV"
+  uv venv --python 3.12 "$VENV"
+  uv pip install --python "$VENV/bin/python" -r "$REPO/big-data-approach/qwen3-lora/requirements.txt"
+fi
+PY=$VENV/bin/python
+
+# 2. Open Pool data from Kaggle (about 220 MB zip).
+if [ ! -f "$RAW/open-pool/ntl_open_pool.parquet" ]; then
+  echo "$(stamp) Downloading the Open Pool"
+  "$VENV/bin/kaggle" datasets download -d crtproduction/name-that-llm-open-pool -p "$RAW"
+  mv "$RAW/name-that-llm-open-pool.zip" "$RAW/open-pool.zip"
+  unzip -o -q "$RAW/open-pool.zip" -d "$RAW/open-pool"
+fi
+ls -la "$RAW/open-pool"
+
+# 3. The prompt-grouped train/val/test split (same as for DistilRoBERTa).
+if [ ! -f "$REPO/big-data-approach/data/pool.parquet" ]; then
+  echo "$(stamp) Making the split"
+  "$PY" "$REPO/big-data-approach/prepare.py"
+fi
+
+# 4. Qwen3-8B-Base weights (about 16 GB) into the shared cache.
+echo "$(stamp) Downloading Qwen/Qwen3-8B-Base into $HF_HOME"
+"$PY" -c "from huggingface_hub import snapshot_download; print(snapshot_download('Qwen/Qwen3-8B-Base'))"
+
+echo "$(stamp) Setup done"
