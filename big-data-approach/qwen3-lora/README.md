@@ -16,6 +16,9 @@ log loss and can save the class probabilities.
 | `requirements.txt` | Packages for Snellius: torch 2.9.0 with CUDA 12.8 (separate from the repo's CPU-only `pyproject.toml`) |
 | `jobs/setup.job` | One-time setup as a CPU job on `rome`: environment, data, split, model weights |
 | `jobs/train_20k.job` | Training job on `gpu_h100`: 20k training passages, 1 epoch (pipeline and speed test) |
+| `speedtest.py` | Training and scoring speed per batch setting (gradient checkpointing on/off, micro-batch size): passages/s, peak memory, MFU |
+| `jobs/speedtest.job` | Runs `speedtest.py` for one model on `gpu_h100` |
+| `run_speedtests.sh` | Submits the setup job (for the 14B weights) and the speed tests for 8B and 14B |
 | `results/` | Result JSON per run (committed) |
 | `logs/` | Slurm output per job |
 
@@ -59,6 +62,23 @@ sbatch big-data-approach/qwen3-lora/jobs/train_20k.job    # about 20 min on an H
 squeue -u $USER
 tail -f big-data-approach/qwen3-lora/logs/qwen3-20k-*.out
 ```
+
+## Speed tests
+
+```sh
+bash big-data-approach/qwen3-lora/run_speedtests.sh
+```
+
+Results: `results/speedtest-<model>.jsonl` and a table at the end of each log. The larger model is
+`Qwen/Qwen3-14B-Base`: the Qwen3.5 base models need transformers 5, and there is no Qwen3-32B base.
+
+## Results
+
+| Run | Train rows | Epochs | Val acc | Test acc | Test macro F1 | Test log loss | H100 time |
+|---|---|---|---|---|---|---|---|
+| `qwen3-8b-lora-20k` | 20,000 | 1 | 0.472 | 0.458 | 0.395 | 1.452 | 19 min (11.7 min training) |
+
+For comparison, DistilRoBERTa: 0.301 test accuracy on the same 20k rows (1 epoch), 0.534 on all rows (3 epochs).
 
 ## Checks done
 

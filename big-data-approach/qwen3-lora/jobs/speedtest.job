@@ -1,0 +1,38 @@
+#!/bin/bash
+# Speed test: training and scoring speed for several batch settings, for one model.
+# Usually started by run_speedtests.sh. By hand, from the repo root:
+#   sbatch big-data-approach/qwen3-lora/jobs/speedtest.job Qwen/Qwen3-8B-Base
+# Expected time: about 10 min for 8B, about 20 min for 14B.
+#SBATCH --job-name=qwen3-speed
+#SBATCH --partition=gpu_h100
+#SBATCH --gpus=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=16
+#SBATCH --time=00:40:00
+#SBATCH --output=big-data-approach/qwen3-lora/logs/%x-%j.out
+
+set -euo pipefail
+module purge
+
+MODEL=${1:-Qwen/Qwen3-8B-Base}
+WORK_DIR=${WORK_DIR:-$HOME/big-data-name-that-llm}
+EXP_DIR=$WORK_DIR/qwen3-lora
+SCRATCH_DIR=${SCRATCH_DIR:-/scratch-shared/$USER/big-data-name-that-llm}
+export HF_HOME=$SCRATCH_DIR/hf-cache
+export HF_HUB_OFFLINE=1
+export TOKENIZERS_PARALLELISM=false
+PY=$EXP_DIR/venv/bin/python
+HERE=big-data-approach/qwen3-lora
+SHORT=$(basename "$MODEL")
+
+date '+[%H:%M:%S-%d/%m/%y]'
+echo "Speed test for $MODEL"
+nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv
+"$PY" -c "import torch, sys; ok = torch.cuda.is_available(); print('torch', torch.__version__, 'cuda available:', ok); sys.exit(not ok)" \
+  || { echo "ERROR: no GPU visible to torch; stopping"; exit 1; }
+
+cp "$SCRATCH_DIR/data/pool.parquet" "$TMPDIR/"
+cd $HERE   # speedtest.py imports train.py from its own folder
+srun "$PY" -u speedtest.py --model "$MODEL" --pool "$TMPDIR/pool.parquet" \
+  --output "results/speedtest-$SHORT.jsonl"
+date '+[%H:%M:%S-%d/%m/%y]'

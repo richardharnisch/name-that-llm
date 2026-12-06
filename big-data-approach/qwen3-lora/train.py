@@ -26,6 +26,51 @@ POOL = HERE.parent / "data" / "pool.parquet"
 TARGETS = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 
 
+def make_autocast(device):
+    """bf16 autocast on CUDA; plain float32 elsewhere."""
+    if device == "cuda":
+        return lambda: torch.autocast("cuda", dtype=torch.bfloat16)
+    return lambda: torch.autocast("cpu", enabled=False)
+
+
+def load_tokenizer(name):
+    tokenizer = AutoTokenizer.from_pretrained(name)
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+    tokenizer.padding_side = "right"
+    return tokenizer
+
+
+def build_model(name, n_labels, pad_token_id, device, r=16, alpha=32, dropout=0.05, grad_checkpointing=True):
+    """Base model in bf16 (frozen) + LoRA on all linear layers + a trainable head, float32 master weights."""
+    model = AutoModelForSequenceClassification.from_pretrained(
+        name, num_labels=n_labels, dtype=torch.bfloat16 if device == "cuda" else torch.float32)
+    model.config.pad_token_id = pad_token_id
+    model.config.use_cache = False
+    if grad_checkpointing:
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    lora = LoraConfig(task_type="SEQ_CLS", r=r, lora_alpha=alpha, lora_dropout=dropout,
+                      target_modules=TARGETS, modules_to_save=["score"])
+    model = get_peft_model(model, lora)
+    for p in model.parameters():  # float32 master weights for everything that trains
+        if p.requires_grad:
+            p.data = p.data.float()
+    model.to(device)
+    model.print_trainable_parameters()
+    return model
+
+
+def length_sorted_batches(lengths, batch_size, rng):
+    """Shuffle, sort within chunks of 50 batches (little padding), then shuffle the batch order."""
+    order = rng.permutation(len(lengths))
+    chunk = batch_size * 50
+    order = np.concatenate([c[np.argsort([lengths[i] for i in c])]
+                            for c in np.array_split(order, max(1, len(order) // chunk))])
+    batch_order = [order[i : i + batch_size] for i in range(0, len(order), batch_size)]
+    rng.shuffle(batch_order)
+    return batch_order
+
+
 def batches(ids, labels, size, order, tokenizer, device):
     for start in range(0, len(order), size):
         index = order[start : start + size]
@@ -82,12 +127,7 @@ def main() -> None:
 
     torch.manual_seed(args.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    if device == "cuda":
-        def autocast():
-            return torch.autocast("cuda", dtype=torch.bfloat16)
-    else:
-        def autocast():
-            return torch.autocast("cpu", enabled=False)
+    autocast = make_autocast(device)
     print(f"device {device}", flush=True)
 
     # Data: identical to the DistilRoBERTa script (same label order, same samples).
@@ -100,10 +140,7 @@ def main() -> None:
     for s in ("val", "test"):
         parts[s] = parts[s].sample(min(args.eval_size, len(parts[s])), random_state=args.seed)
 
-    tokenizer = AutoTokenizer.from_pretrained(args.model)
-    if tokenizer.pad_token is None:
-        tokenizer.pad_token = tokenizer.eos_token
-    tokenizer.padding_side = "right"
+    tokenizer = load_tokenizer(args.model)
     ids, labels = {}, {}
     for s, part in parts.items():
         ids[s] = tokenizer(part["text"].tolist(), truncation=True, max_length=args.max_length)["input_ids"]
@@ -111,20 +148,8 @@ def main() -> None:
     print({s: len(v) for s, v in ids.items()}, "rows;",
           f"mean train length {np.mean([len(x) for x in ids['train']]):.0f} tokens", flush=True)
 
-    model = AutoModelForSequenceClassification.from_pretrained(
-        args.model, num_labels=len(labels_names),
-        dtype=torch.bfloat16 if device == "cuda" else torch.float32)
-    model.config.pad_token_id = tokenizer.pad_token_id
-    if not args.no_grad_checkpointing:
-        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
-    lora = LoraConfig(task_type="SEQ_CLS", r=args.lora_r, lora_alpha=args.lora_alpha,
-                      lora_dropout=args.lora_dropout, target_modules=TARGETS, modules_to_save=["score"])
-    model = get_peft_model(model, lora)
-    for p in model.parameters():  # float32 master weights for everything that trains
-        if p.requires_grad:
-            p.data = p.data.float()
-    model.to(device)
-    model.print_trainable_parameters()
+    model = build_model(args.model, len(labels_names), tokenizer.pad_token_id, device,
+                        args.lora_r, args.lora_alpha, args.lora_dropout, not args.no_grad_checkpointing)
 
     trainable = [p for p in model.parameters() if p.requires_grad]
     per_epoch = int(np.ceil(len(ids["train"]) / (args.batch_size * args.grad_accum)))
@@ -136,13 +161,7 @@ def main() -> None:
     epoch_scores = []
     model.train()
     for epoch in range(args.epochs):
-        # Shuffle, then sort within chunks of 50 batches so batches have similar lengths.
-        order = rng.permutation(len(ids["train"]))
-        chunk = args.batch_size * 50
-        order = np.concatenate([c[np.argsort([len(ids["train"][i]) for i in c])]
-                                for c in np.array_split(order, max(1, len(order) // chunk))])
-        batch_order = [order[i : i + args.batch_size] for i in range(0, len(order), args.batch_size)]
-        rng.shuffle(batch_order)
+        batch_order = length_sorted_batches([len(x) for x in ids["train"]], args.batch_size, rng)
         running = 0.0
         for n, index in enumerate(batch_order, start=1):
             batch, target = next(batches(ids["train"], labels["train"], len(index), index, tokenizer, device))

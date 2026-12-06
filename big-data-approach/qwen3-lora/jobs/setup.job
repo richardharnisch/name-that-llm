@@ -65,9 +65,12 @@ if [ ! -f "$DATA/pool.parquet" ]; then
     --raw "$DATA/raw/open-pool/ntl_open_pool.parquet" --out "$DATA/pool.parquet"
 fi
 
-# 4. Qwen3-8B-Base weights (about 16 GB). Skips files that are already complete.
-echo "$(stamp) Downloading Qwen/Qwen3-8B-Base into $HF_HOME"
-"$PY" -c "from huggingface_hub import snapshot_download; print(snapshot_download('Qwen/Qwen3-8B-Base'))"
+# 4. Model weights (8B: about 16 GB, 14B: about 30 GB). Skips files that are already complete.
+MODELS=${MODELS:-"Qwen/Qwen3-8B-Base Qwen/Qwen3-14B-Base"}
+for m in $MODELS; do
+  echo "$(stamp) Downloading $m into $HF_HOME"
+  "$PY" -c "import sys; from huggingface_hub import snapshot_download; print(snapshot_download(sys.argv[1]))" "$m"
+done
 
 du -sh "$VENV" "$DATA" "$HF_HOME"
 echo "$(stamp) Setup done"
