@@ -1,10 +1,12 @@
 """Fine-tune a small pretrained transformer to name the LLM that wrote a passage.
 
-Uses the prompt-grouped split from prepare.py. Runs on Apple MPS, CUDA or CPU.
+Uses the prompt-grouped split from ../prepare.py (big-data-approach/data/pool.parquet).
+Runs on Apple MPS, CUDA or CPU. Can be run from any folder.
 """
 
 import argparse
 import json
+from pathlib import Path
 from time import perf_counter
 
 import numpy as np
@@ -12,6 +14,9 @@ import pandas as pd
 import torch
 from sklearn.metrics import accuracy_score, f1_score
 from transformers import AutoModelForSequenceClassification, AutoTokenizer, get_linear_schedule_with_warmup
+
+HERE = Path(__file__).resolve().parent
+POOL = HERE.parent / "data" / "pool.parquet"
 
 
 def batches(ids, labels, size, order, tokenizer, device):
@@ -46,12 +51,12 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--max-hours", type=float, default=7.0, help="Stop training after this long")
     parser.add_argument("--save-model", help="Save the fine-tuned weights here")
-    parser.add_argument("--output", default="results_transformer.json")
+    parser.add_argument("--output", default=str(HERE / "results_transformer.json"))
     args = parser.parse_args()
 
     torch.manual_seed(args.seed)
     device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
-    frame = pd.read_parquet("data/pool.parquet")
+    frame = pd.read_parquet(POOL)
     labels_names = sorted(frame["model"].unique())
     lookup = {name: i for i, name in enumerate(labels_names)}
     parts = {s: frame[frame["split"] == s] for s in ("train", "val", "test")}

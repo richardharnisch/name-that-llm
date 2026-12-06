@@ -2,6 +2,10 @@
 
 Context for a new session. Branch: `big-data-accuracy` (made from `main` on 2026-12-05).
 
+Folder: all Qwen3 code, job scripts and results go in `big-data-approach/qwen3-lora/`. The shared
+data and splits stay one level up, in `big-data-approach/`. The DistilRoBERTa baseline is in
+`big-data-approach/distilroberta/`.
+
 ## 1. The project
 
 - UvA MSc AI, NLP1 course project. Kaggle task "Name That LLM".
@@ -44,8 +48,8 @@ model learns the prompt, not the author, and scores are too high.
 ## 4. Existing splits for the Open Pool
 
 1. `big-data-approach/prepare.py`: one 80/10/10 train/val/test split from a SHA-256 hash of
-   `prompt_canon`. Writes `data/pool.parquet` with a `split` column. **Run it from inside
-   `big-data-approach/`** (its paths are relative to that folder). Caveat: the 1,925 passages
+   `prompt_canon`. Writes `big-data-approach/data/pool.parquet` with a `split` column. It can be run from any
+   folder. Caveat: the 1,925 passages
    with an empty `prompt_canon` all get the same hash, so they all land in one split.
 2. `big-data-approach/make_folds.py`: 5 prompt-grouped, label-balanced folds (seed 42), in the
    same `folds.csv` format as the small data. Run it from the repo root.
@@ -59,8 +63,8 @@ model learns the prompt, not the author, and scores are too high.
 | Log-linear + token-indicator | Open Pool | 5-fold CV | 0.356 | | 0.281 |
 | **DistilRoBERTa fine-tuned, 3 epochs** | Open Pool | `prepare.py` split | 0.519 | **0.534** | 0.488 (test) |
 
-- DistilRoBERTa: `big-data-approach/finetune_transformer.py`. Results:
-  `results_transformer_full.json`. Settings: max length 256 tokens, batch 32, lr 5e-5, AdamW,
+- DistilRoBERTa: `big-data-approach/distilroberta/finetune_transformer.py`. Results:
+  `big-data-approach/distilroberta/results_transformer_full.json`. Settings: max length 256 tokens, batch 32, lr 5e-5, AdamW,
   linear schedule with 6% warm-up, 169,184 training passages, 3.6 hours on an Apple M5.
 - **Comparability:** that script scores a random sample of **5,000** val and test rows
   (`--eval-size 5000`, seed 42), not the full splits. Use the same split and the same sample, or

@@ -5,8 +5,9 @@ from pathlib import Path
 
 import pandas as pd
 
-RAW = Path("data/raw/open-pool/ntl_open_pool.parquet")
-OUT = Path("data/pool.parquet")
+DATA = Path(__file__).resolve().parent / "data"
+RAW = DATA / "raw" / "open-pool" / "ntl_open_pool.parquet"
+OUT = DATA / "pool.parquet"
 COLUMNS = ["id", "text", "model", "lab", "prompt_canon", "source_dataset", "n_words"]
 
 
