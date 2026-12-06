@@ -1,10 +1,17 @@
 # Shared settings for the GLM add-on jobs. Sourced by the job scripts; run from the repo root.
 set +u   # the module system does not work with unset-variable checks
 module purge
-module load 2025
-# CUDA toolkit for building and running the scorer. If this fails, see `module spider CUDA` and
-# put the right name here.
-module load CUDA || { echo "ERROR: 'module load CUDA' failed. Available:"; module spider CUDA 2>&1 | head -30; exit 1; }
+# CUDA toolkit for building and running the scorer. Snellius needs the software stack and a version
+# together; try the CUDA 12.8 that the Qwen3 torch build also uses first, then two others.
+CUDA_MODULE=""
+for m in "2025 CUDA/12.8.0" "2025 CUDA/12.9.1" "2024 CUDA/12.6.0"; do
+  module purge
+  if module load $m 2>/dev/null; then CUDA_MODULE=$m; break; fi
+done
+if [ -z "$CUDA_MODULE" ]; then
+  echo "ERROR: no CUDA module could be loaded. Available:"; module spider CUDA 2>&1 | head -30; exit 1
+fi
+echo "Loaded modules: $CUDA_MODULE"
 set -u
 
 WORK_DIR=${WORK_DIR:-$HOME/big-data-name-that-llm}
