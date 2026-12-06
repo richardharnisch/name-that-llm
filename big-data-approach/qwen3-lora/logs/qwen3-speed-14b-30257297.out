@@ -1,0 +1,40 @@
+[14:35:51-06/12/26]
+Speed test for Qwen/Qwen3-14B-Base
+name, memory.total [MiB], driver_version
+NVIDIA H100, 95830 MiB, 620.70.06
+torch 2.9.0+cu128 cuda available: True
+/home/scur0831/big-data-name-that-llm/qwen3-lora/venv/lib/python3.12/site-packages/peft/import_utils.py:52: FutureWarning: Support for Transformers < 5.6 is deprecated in PEFT and will be removed in the next release, v1.0. You have Transformers 4.57.6. Please upgrade to Transformers >= 5.6.
+  warnings.warn(
+NVIDIA H100
+{'kind': 'lengths', 'model': 'Qwen/Qwen3-14B-Base', 'mean': 145.24965, 'p50': 130.0, 'p90': 255.0, 'p95': 283.0, 'p99': 318.0, 'share_over_max_length': 0.09625, 'share_tokens_cut': 0.021083355450426215}
+Loading checkpoint shards:   0%|          | 0/8 [00:00<?, ?it/s]Loading checkpoint shards:  12%|█▎        | 1/8 [00:03<00:24,  3.57s/it]Loading checkpoint shards:  25%|██▌       | 2/8 [00:18<01:02, 10.43s/it]Loading checkpoint shards:  38%|███▊      | 3/8 [00:34<01:03, 12.76s/it]Loading checkpoint shards:  50%|█████     | 4/8 [00:49<00:55, 13.86s/it]Loading checkpoint shards:  62%|██████▎   | 5/8 [00:59<00:36, 12.18s/it]Loading checkpoint shards:  75%|███████▌  | 6/8 [01:14<00:26, 13.22s/it]Loading checkpoint shards:  88%|████████▊ | 7/8 [01:32<00:14, 14.85s/it]Loading checkpoint shards: 100%|██████████| 8/8 [01:33<00:00, 10.41s/it]Loading checkpoint shards: 100%|██████████| 8/8 [01:33<00:00, 11.68s/it]
+Some weights of Qwen3ForSequenceClassification were not initialized from the model checkpoint at Qwen/Qwen3-14B-Base and are newly initialized: ['score.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+trainable params: 64,317,440 || all params: 14,054,804,480 || trainable%: 0.4576
+You're using a Qwen2TokenizerFast tokenizer. Please note that with a fast tokenizer, using the `__call__` method is faster than using a method to encode the text followed by a call to the `pad` method to get a padded encoding.
+ckpt-on batch 16 {'kind': 'train', 'model': 'Qwen/Qwen3-14B-Base', 'checkpointing': True, 'batch_size': 16, 'rows': 1536, 'seconds': 78.786, 'samples_per_s': 19.496, 'real_tokens_per_s': 3030.357, 'padding_efficiency': 0.987, 'status': 'ok', 'peak_gpu_gb': 33.159, 'mfu': 0.172}
+ckpt-on batch 32 {'kind': 'train', 'model': 'Qwen/Qwen3-14B-Base', 'checkpointing': True, 'batch_size': 32, 'rows': 1536, 'seconds': 74.121, 'samples_per_s': 20.723, 'real_tokens_per_s': 3236.997, 'padding_efficiency': 0.987, 'status': 'ok', 'peak_gpu_gb': 37.224, 'mfu': 0.184}
+ckpt-on batch 64 {'kind': 'train', 'model': 'Qwen/Qwen3-14B-Base', 'checkpointing': True, 'batch_size': 64, 'rows': 1536, 'seconds': 63.528, 'samples_per_s': 24.178, 'real_tokens_per_s': 3300.928, 'padding_efficiency': 0.987, 'status': 'ok', 'peak_gpu_gb': 45.062, 'mfu': 0.188}
+ckpt-on batch 128 {'kind': 'train', 'model': 'Qwen/Qwen3-14B-Base', 'checkpointing': True, 'batch_size': 128, 'rows': 1536, 'seconds': 85.261, 'samples_per_s': 18.015, 'real_tokens_per_s': 3335.715, 'padding_efficiency': 0.984, 'status': 'ok', 'peak_gpu_gb': 61.025, 'mfu': 0.19}
+ckpt-off batch 8 {'kind': 'train', 'model': 'Qwen/Qwen3-14B-Base', 'checkpointing': False, 'batch_size': 8, 'rows': 1536, 'seconds': 58.296, 'samples_per_s': 26.348, 'real_tokens_per_s': 3769.091, 'padding_efficiency': 0.987, 'status': 'ok', 'peak_gpu_gb': 58.891, 'mfu': 0.214}
+ckpt-off batch 16 {'kind': 'train', 'model': 'Qwen/Qwen3-14B-Base', 'checkpointing': False, 'batch_size': 16, 'rows': 1536, 'seconds': 53.371, 'samples_per_s': 28.78, 'real_tokens_per_s': 4473.462, 'padding_efficiency': 0.987, 'status': 'ok', 'peak_gpu_gb': 88.542, 'mfu': 0.254}
+ckpt-off batch 32 {'kind': 'train', 'model': 'Qwen/Qwen3-14B-Base', 'checkpointing': False, 'batch_size': 32, 'status': 'oom'}
+ckpt-off batch 64 {'kind': 'train', 'model': 'Qwen/Qwen3-14B-Base', 'checkpointing': False, 'batch_size': 64, 'status': 'skipped'}
+eval batch 64 {'kind': 'eval', 'model': 'Qwen/Qwen3-14B-Base', 'batch_size': 64, 'status': 'ok', 'rows': 2000, 'seconds': 24.26793017797172, 'samples_per_s': 82.41329134099055}
+eval batch 128 {'kind': 'eval', 'model': 'Qwen/Qwen3-14B-Base', 'batch_size': 128, 'status': 'ok', 'rows': 2000, 'seconds': 24.471380457049236, 'samples_per_s': 81.72812332799474}
+eval batch 256 {'kind': 'eval', 'model': 'Qwen/Qwen3-14B-Base', 'batch_size': 256, 'status': 'ok', 'rows': 2000, 'seconds': 25.392241858993657, 'samples_per_s': 78.76421511366559}
+
+Qwen/Qwen3-14B-Base: load 414 s; passage lengths {'kind': 'lengths', 'model': 'Qwen/Qwen3-14B-Base', 'mean': 145.24965, 'p50': 130.0, 'p90': 255.0, 'p95': 283.0, 'p99': 318.0, 'share_over_max_length': 0.09625, 'share_tokens_cut': 0.021083355450426215}
+kind   ckpt  batch status    pass/s    tok/s pad eff peak GB   MFU
+train  True     16 ok          19.5     3030    0.99    33.2  0.17
+train  True     32 ok          20.7     3237    0.99    37.2  0.18
+train  True     64 ok          24.2     3301    0.99    45.1  0.19
+train  True    128 ok          18.0     3336    0.98    61.0  0.19
+train  False     8 ok          26.3     3769    0.99    58.9  0.21
+train  False    16 ok          28.8     4473    0.99    88.5  0.25
+train  False    32 oom          0.0        0    0.00     0.0  0.00
+train  False    64 skipped      0.0        0    0.00     0.0  0.00
+eval            64 ok          82.4        0    0.00     0.0  0.00
+eval           128 ok          81.7        0    0.00     0.0  0.00
+eval           256 ok          78.8        0    0.00     0.0  0.00
+[14:51:52-06/12/26]
