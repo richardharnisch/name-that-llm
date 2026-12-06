@@ -15,7 +15,8 @@ log loss and can save the class probabilities.
 | `train.py` | Training and scoring script (LoRA r 16, alpha 32, all linear layers, bf16, gradient checkpointing) |
 | `requirements.txt` | Packages for Snellius: torch 2.9.0 with CUDA 12.8 (separate from the repo's CPU-only `pyproject.toml`) |
 | `jobs/setup.job` | One-time setup as a CPU job on `rome`: environment, data, split, model weights |
-| `jobs/train_20k.job` | Training job on `gpu_h100`: 20k training passages, 1 epoch (pipeline and speed test) |
+| `jobs/train_8b.job`, `jobs/train_14b.job` | 3-epoch training runs on `gpu_h100`, with a checkpoint every quarter epoch; resubmit to resume |
+| `run_training.sh` | Submits both training runs |
 | `speedtest.py` | Training and scoring speed per batch setting (gradient checkpointing on/off, micro-batch size): passages/s, peak memory, MFU |
 | `jobs/speedtest.job` | Runs `speedtest.py` for one model on `gpu_h100` |
 | `run_speedtests.sh` | Submits the setup job (for the 14B weights) and the speed tests for 8B and 14B |
@@ -63,6 +64,29 @@ squeue -u $USER
 tail -f big-data-approach/qwen3-lora/logs/qwen3-20k-*.out
 ```
 
+## Training runs (8B and 14B, 3 epochs each)
+
+```sh
+bash big-data-approach/qwen3-lora/run_training.sh
+```
+
+Both runs use all 169,184 training rows, no gradient checkpointing, micro-batch 16 and 2 micro-batches
+per optimizer step (32 passages per step), lr 1e-4 with 6% warm-up and a linear decrease to 0 over
+the 3 epochs. The 14B run splits batches over 3,200 padded tokens, to stay below the GPU memory limit.
+
+Every quarter epoch, `train.py` scores the 5,000-row val sample, adds a line to
+`results/<run>-history.jsonl` and saves a checkpoint in `~/big-data-name-that-llm/qwen3-lora/runs/<run>/`.
+At the end it scores the test sample once, with the best checkpoint by val accuracy, and writes
+`results/<run>.json` and `results/<run>-predictions.npz`.
+
+- To see the learning curve during the run: `cat big-data-approach/qwen3-lora/results/<run>-history.jsonl`.
+  If val log loss rises for two or more scores in a row, the model overfits.
+- To stop early: `scancel <job id>`. The best checkpoint stays in the run folder.
+- If a job stops before the end (time limit, node failure), submit the same job again. It resumes from
+  the last checkpoint, with the same data order and the same result as an uninterrupted run.
+
+Expected: 8B about 3.2 h (about 615 SBU), 14B about 5 h (about 950 SBU), from the speed tests.
+
 ## Speed tests
 
 ```sh
@@ -78,9 +102,20 @@ Results: `results/speedtest-<model>.jsonl` and a table at the end of each log. T
 |---|---|---|---|---|---|---|---|
 | `qwen3-8b-lora-20k` | 20,000 | 1 | 0.472 | 0.458 | 0.395 | 1.452 | 19 min (11.7 min training) |
 
+The 20k run used an earlier version of `train.py` and the job `jobs/train_20k.job` (commit `76404ca`):
+gradient checkpointing on, no checkpoints, test scored after training.
+
 For comparison, DistilRoBERTa: 0.301 test accuracy on the same 20k rows (1 epoch), 0.534 on all rows (3 epochs).
 
 ## Checks done
+
+Checkpoints and resume (CPU, tiny random Qwen3 model, fake data with a planted label word, 3 epochs):
+
+- A run stopped 6 times by `--max-hours` (also within an epoch) and resumed each time gives exactly the
+  same val history, best checkpoint and test score as an uninterrupted run.
+- `--max-tokens 64` (most batches split) gives the same result as no cap, up to rounding (2e-7 in log loss).
+
+Earlier checks:
 
 On a Mac (CPU), with the tiny random model `trl-internal-testing/tiny-Qwen3ForCausalLM`:
 

@@ -7,10 +7,22 @@ Uses ../data/pool.parquet from ../prepare.py. Can be run from any folder.
 The base model weights stay frozen in bf16. LoRA adapters go on all linear projection layers,
 and the new classification head ("score") is fully trained. Trainable weights are kept in float32;
 the forward pass runs under bf16 autocast.
+
+Long runs:
+- Every --eval-every epochs the script scores the val sample, adds a line to the history file and
+  saves a checkpoint (trainable weights, optimizer, scheduler, position in the data) in --run-dir.
+- If --run-dir already holds a checkpoint, training resumes from it. The data order comes from the
+  seed, so a resumed run sees the same batches in the same order as an uninterrupted run.
+- The best checkpoint by val accuracy is kept. The test sample is scored only once, at the end,
+  with the best checkpoint, so decisions made from the val curve do not touch the test score.
+- --max-tokens caps padded tokens per forward pass: a batch of long passages is split into smaller
+  pieces. The loss is weighted so the result is the same as for the unsplit batch.
+- --max-hours stops training with a checkpoint; submit the same job again to continue.
 """
 
 import argparse
 import json
+import os
 from pathlib import Path
 from time import perf_counter
 
@@ -101,29 +113,69 @@ def scores(labels, proba, n_labels):
             "log_loss": log_loss(labels, proba, labels=list(range(n_labels)))}
 
 
+def split_by_tokens(index, lengths, max_tokens):
+    """Split a batch into pieces whose padded size (rows x longest row) is at most max_tokens."""
+    if len(index) == 1 or len(index) * max(lengths[i] for i in index) <= max_tokens:
+        return [index]
+    half = len(index) // 2
+    return split_by_tokens(index[:half], lengths, max_tokens) + split_by_tokens(index[half:], lengths, max_tokens)
+
+
+def trainable_state(model):
+    return {k: v.detach().cpu().clone() for k, v in model.named_parameters() if v.requires_grad}
+
+
+@torch.no_grad()
+def load_trainable_state(model, state):
+    params = dict(model.named_parameters())
+    for k, v in state.items():
+        params[k].copy_(v.to(params[k].device))
+
+
+def save_atomic(obj, path):
+    tmp = Path(str(path) + ".tmp")
+    torch.save(obj, tmp)
+    os.replace(tmp, path)
+
+
+def append_jsonl(row, *paths):
+    for path in paths:
+        with open(path, "a") as f:
+            f.write(json.dumps(row) + "\n")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--model", default="Qwen/Qwen3-8B-Base")
     parser.add_argument("--pool", default=str(POOL), help="Split file from prepare.py")
+    parser.add_argument("--run-name", required=True, help="Name of the run, used for the result files")
+    parser.add_argument("--run-dir", required=True, help="Folder for checkpoints, adapter and predictions")
+    parser.add_argument("--results-dir", default=str(HERE / "results"), help="Folder for result JSON and history")
     parser.add_argument("--train-size", type=int, help="Use a random subset of the training set")
     parser.add_argument("--eval-size", type=int, default=5000, help="Rows of val/test to score")
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--batch-size", type=int, default=16, help="Passages per forward pass")
     parser.add_argument("--grad-accum", type=int, default=2, help="Forward passes per optimizer step")
+    parser.add_argument("--max-tokens", type=int, help="Most padded tokens per forward pass (splits long batches)")
     parser.add_argument("--eval-batch-size", type=int, default=64)
+    parser.add_argument("--eval-every", type=float, default=0.25, help="Epochs between val scores and checkpoints")
     parser.add_argument("--max-length", type=int, default=256)
     parser.add_argument("--lr", type=float, default=1e-4)
+    parser.add_argument("--warmup", type=float, default=0.06, help="Share of all steps used for warm-up")
     parser.add_argument("--lora-r", type=int, default=16)
     parser.add_argument("--lora-alpha", type=int, default=32)
     parser.add_argument("--lora-dropout", type=float, default=0.05)
     parser.add_argument("--no-grad-checkpointing", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--max-hours", type=float, default=100.0, help="Stop training after this long")
-    parser.add_argument("--log-every", type=int, default=20, help="Optimizer steps between log lines")
-    parser.add_argument("--save-adapter", help="Save the LoRA adapter and head to this folder")
-    parser.add_argument("--save-predictions", help="Save val/test probabilities to this .npz file")
-    parser.add_argument("--output", default=str(HERE / "results.json"))
+    parser.add_argument("--max-hours", type=float, default=100.0, help="Save a checkpoint and stop after this long")
+    parser.add_argument("--log-every", type=int, default=50, help="Optimizer steps between log lines")
     args = parser.parse_args()
+
+    run_dir, results_dir = Path(args.run_dir), Path(args.results_dir)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    results_dir.mkdir(parents=True, exist_ok=True)
+    last_path, best_path = run_dir / "checkpoint-last.pt", run_dir / "checkpoint-best.pt"
+    history_paths = [run_dir / "history.jsonl", results_dir / f"{args.run_name}-history.jsonl"]
 
     torch.manual_seed(args.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -145,78 +197,126 @@ def main() -> None:
     for s, part in parts.items():
         ids[s] = tokenizer(part["text"].tolist(), truncation=True, max_length=args.max_length)["input_ids"]
         labels[s] = part["model"].map(lookup).to_numpy()
-    print({s: len(v) for s, v in ids.items()}, "rows;",
-          f"mean train length {np.mean([len(x) for x in ids['train']]):.0f} tokens", flush=True)
+    lengths = [len(x) for x in ids["train"]]
+    print({s: len(v) for s, v in ids.items()}, "rows;", f"mean train length {np.mean(lengths):.0f} tokens", flush=True)
 
     model = build_model(args.model, len(labels_names), tokenizer.pad_token_id, device,
                         args.lora_r, args.lora_alpha, args.lora_dropout, not args.no_grad_checkpointing)
 
-    trainable = [p for p in model.parameters() if p.requires_grad]
-    per_epoch = int(np.ceil(len(ids["train"]) / (args.batch_size * args.grad_accum)))
-    steps = args.epochs * per_epoch
-    optimizer = torch.optim.AdamW(trainable, lr=args.lr, weight_decay=0.01)
-    scheduler = get_linear_schedule_with_warmup(optimizer, int(0.06 * steps), steps)
+    # The full data order for all epochs comes from the seed, so a resumed run sees the same batches.
     rng = np.random.default_rng(args.seed)
-    start, step, seen, out_of_time = perf_counter(), 0, 0, False
-    epoch_scores = []
-    model.train()
+    groups = []  # one entry per optimizer step: (epoch, list of micro-batches)
     for epoch in range(args.epochs):
-        batch_order = length_sorted_batches([len(x) for x in ids["train"]], args.batch_size, rng)
-        running = 0.0
-        for n, index in enumerate(batch_order, start=1):
+        order = length_sorted_batches(lengths, args.batch_size, rng)
+        groups += [(epoch, order[i : i + args.grad_accum]) for i in range(0, len(order), args.grad_accum)]
+    steps = len(groups)
+    per_epoch = steps / args.epochs
+    eval_every = max(1, round(per_epoch * args.eval_every))
+
+    trainable = [p for p in model.parameters() if p.requires_grad]
+    optimizer = torch.optim.AdamW(trainable, lr=args.lr, weight_decay=0.01)
+    scheduler = get_linear_schedule_with_warmup(optimizer, int(args.warmup * steps), steps)
+    step, seen, train_seconds, best = 0, 0, 0.0, None
+    if last_path.exists():
+        state = torch.load(last_path, map_location="cpu", weights_only=False)
+        if state["steps"] != steps:
+            raise SystemExit(f"Checkpoint in {run_dir} is for a run of {state['steps']} steps, not {steps}. "
+                             "Use the same settings, or another --run-dir.")
+        load_trainable_state(model, state["trainable"])
+        optimizer.load_state_dict(state["optimizer"])
+        scheduler.load_state_dict(state["scheduler"])
+        step, seen, train_seconds, best = state["step"], state["seen"], state["train_seconds"], state["best"]
+        torch.set_rng_state(state["torch_rng"])  # same dropout masks as an uninterrupted run
+        if device == "cuda" and state["cuda_rng"] is not None:
+            torch.cuda.set_rng_state_all(state["cuda_rng"])
+        print(f"Resumed from step {step}/{steps} (epoch {step / per_epoch:.2f}); best so far {best}", flush=True)
+    else:
+        for path in history_paths:  # a new run starts a new history
+            path.unlink(missing_ok=True)
+    print(f"{steps} optimizer steps ({per_epoch:.0f} per epoch), val score and checkpoint every {eval_every}",
+          flush=True)
+
+    def evaluate_and_save():
+        nonlocal best
+        proba = predict_proba(model, ids["val"], labels["val"], args, tokenizer, device, autocast)
+        row = {"step": step, "epoch": round(step / per_epoch, 3), "rows_seen": seen,
+               "train_hours": round(train_seconds / 3600, 3),
+               **{f"val_{k}": v for k, v in scores(labels["val"], proba, len(labels_names)).items()}}
+        if best is None or row["val_acc"] > best["val_acc"]:
+            best = row
+            save_atomic({"trainable": trainable_state(model), "row": row, "val_proba": proba}, best_path)
+        row["best_step"] = best["step"]
+        append_jsonl(row, *history_paths)
+        save_last()
+        print(f"eval: {row}", flush=True)
+
+    def save_last():
+        save_atomic({"trainable": trainable_state(model), "optimizer": optimizer.state_dict(),
+                     "scheduler": scheduler.state_dict(), "step": step, "steps": steps, "seen": seen,
+                     "train_seconds": train_seconds, "best": best, "torch_rng": torch.get_rng_state(),
+                     "cuda_rng": torch.cuda.get_rng_state_all() if device == "cuda" else None}, last_path)
+
+    model.train()
+    job_start = perf_counter()
+    window_start, window_rows, window_tokens, running = perf_counter(), 0, 0, 0.0
+    while step < steps:
+        tick = perf_counter()
+        _, micro = groups[step]
+        pieces = [piece for index in micro for piece in
+                  (split_by_tokens(index, lengths, args.max_tokens) if args.max_tokens else [index])]
+        n_rows = sum(len(index) for index in micro)
+        for index in pieces:
             batch, target = next(batches(ids["train"], labels["train"], len(index), index, tokenizer, device))
             with autocast():
                 logits = model(**batch).logits.float()
-            loss = torch.nn.functional.cross_entropy(logits, target)
-            (loss / args.grad_accum).backward()
+            # Sum over rows divided by the rows of the whole step: same loss as one unsplit step.
+            loss = torch.nn.functional.cross_entropy(logits, target, reduction="sum") / n_rows
+            loss.backward()
             running += loss.item()
-            seen += len(index)
-            if n % args.grad_accum and n != len(batch_order):
-                continue
-            torch.nn.utils.clip_grad_norm_(trainable, 1.0)
-            optimizer.step(); scheduler.step(); optimizer.zero_grad()
-            step += 1
-            if step % args.log_every == 0:
-                elapsed = perf_counter() - start
-                rate = seen / elapsed
-                left = (steps - step) * args.batch_size * args.grad_accum / rate
-                print(f"step {step}/{steps} loss {running / (args.log_every * args.grad_accum):.3f} "
-                      f"{rate:.1f} samples/s, {elapsed / 60:.1f} min done, about {left / 60:.0f} min left",
-                      flush=True)
-                running = 0.0
-            if perf_counter() - start > args.max_hours * 3600:
-                print("Time limit reached; stopping training early.", flush=True)
-                out_of_time = True
-                break
+            window_tokens += int(batch["attention_mask"].sum())
+        torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+        optimizer.step(); scheduler.step(); optimizer.zero_grad(set_to_none=True)
+        step += 1
+        seen += n_rows
+        window_rows += n_rows
+        train_seconds += perf_counter() - tick
 
-        val = scores(labels["val"], predict_proba(model, ids["val"], labels["val"], args, tokenizer, device, autocast),
-                     len(labels_names))
-        epoch_scores.append({"epoch": epoch + 1, **{f"val_{k}": v for k, v in val.items()}})
-        print(f"epoch {epoch + 1}: {epoch_scores[-1]}", flush=True)
-        if out_of_time:
-            break
+        if step % args.log_every == 0:
+            elapsed = perf_counter() - window_start
+            rate = window_rows / elapsed
+            left = (steps - step) * args.batch_size * args.grad_accum / rate / 3600
+            print(f"step {step}/{steps} (epoch {step / per_epoch:.2f}) loss {running / args.log_every:.3f} "
+                  f"lr {scheduler.get_last_lr()[0]:.2e} {rate:.1f} passages/s {window_tokens / elapsed:.0f} tok/s, "
+                  f"about {left:.2f} h of training left", flush=True)
+            window_start, window_rows, window_tokens, running = perf_counter(), 0, 0, 0.0
+        if step % eval_every == 0 or step == steps:
+            evaluate_and_save()
+            window_start = perf_counter()  # do not count scoring time in the training speed
+        if step < steps and perf_counter() - job_start > args.max_hours * 3600:
+            save_last()  # no val score here, so the scored steps are the same as in an uninterrupted run
+            print(f"Time limit reached at step {step}/{steps}; checkpoint saved. Submit the job again to "
+                  "continue.", flush=True)
+            return
 
-    train_seconds = perf_counter() - start
-    result = {"model": args.model, "train_rows": len(ids["train"]), "epochs": args.epochs,
-              "args": vars(args), "labels": labels_names, "epoch_scores": epoch_scores,
-              "stopped_for_time": out_of_time, "train_seconds": train_seconds,
-              "samples_per_second": seen / train_seconds}
-    proba = {}
-    for s in ("val", "test"):
-        proba[s] = predict_proba(model, ids[s], labels[s], args, tokenizer, device, autocast)
-        for k, v in scores(labels[s], proba[s], len(labels_names)).items():
-            result[f"{s}_{k}"] = v
+    # Training is done: score val and test once with the best checkpoint.
+    state = torch.load(best_path, map_location="cpu", weights_only=False)
+    load_trainable_state(model, state["trainable"])
+    test_proba = predict_proba(model, ids["test"], labels["test"], args, tokenizer, device, autocast)
+    result = {"model": args.model, "run_name": args.run_name, "train_rows": len(ids["train"]),
+              "epochs": args.epochs, "args": vars(args), "labels": labels_names,
+              "best": best, "train_hours": train_seconds / 3600, "rows_seen": seen,
+              **{k: v for k, v in best.items() if k.startswith("val_")},
+              **{f"test_{k}": v for k, v in scores(labels["test"], test_proba, len(labels_names)).items()}}
     if device == "cuda":
         result["peak_gpu_gb"] = torch.cuda.max_memory_allocated() / 1e9
     print(result, flush=True)
-    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    json.dump(result, open(args.output, "w"), indent=2)
-    if args.save_predictions:
-        np.savez_compressed(args.save_predictions, labels=np.array(labels_names),
-                            **{f"{s}_{k}": v for s in proba for k, v in
-                               {"id": parts[s]["id"].to_numpy(), "true": labels[s], "proba": proba[s]}.items()})
-    if args.save_adapter:
-        model.save_pretrained(args.save_adapter)
+    json.dump(result, open(results_dir / f"{args.run_name}.json", "w"), indent=2)
+    np.savez_compressed(results_dir / f"{args.run_name}-predictions.npz", labels=np.array(labels_names),
+                        val_id=parts["val"]["id"].to_numpy(), val_true=labels["val"], val_proba=state["val_proba"],
+                        test_id=parts["test"]["id"].to_numpy(), test_true=labels["test"], test_proba=test_proba)
+    model.save_pretrained(run_dir / "best-adapter")
+    print(f"Done. Best checkpoint: step {best['step']} (epoch {best['epoch']}), val acc {best['val_acc']:.4f}, "
+          f"test acc {result['test_acc']:.4f}", flush=True)
 
 
 if __name__ == "__main__":
