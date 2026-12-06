@@ -17,6 +17,7 @@ log loss and can save the class probabilities.
 | `jobs/setup.job` | One-time setup as a CPU job on `rome`: environment, data, split, model weights |
 | `jobs/train_8b.job`, `jobs/train_14b.job` | 3-epoch training runs on `gpu_h100`, with a checkpoint every quarter epoch; resubmit to resume |
 | `run_training.sh` | Submits both training runs |
+| `prior_correction.py` | Balanced-accuracy decision rule (argmax p/prior) for a finished run's predictions; runs on a laptop |
 | `speedtest.py` | Training and scoring speed per batch setting (gradient checkpointing on/off, micro-batch size): passages/s, peak memory, MFU |
 | `jobs/speedtest.job` | Runs `speedtest.py` for one model on `gpu_h100` |
 | `run_speedtests.sh` | Submits the setup job (for the 14B weights) and the speed tests for 8B and 14B |
