@@ -13,36 +13,49 @@ log loss and can save the class probabilities.
 | File | What |
 |---|---|
 | `train.py` | Training and scoring script (LoRA r 16, alpha 32, all linear layers, bf16, gradient checkpointing) |
-| `requirements.txt` | Packages for the GPU machine (separate from the repo's CPU-only `pyproject.toml`) |
-| `setup_snellius.sh` | One-time setup on a Snellius login node: environment, data, split, model weights |
-| `jobs/train_20k.job` | Slurm job: 20k training passages, 1 epoch (pipeline and speed test) |
+| `requirements.txt` | Packages for Snellius: torch 2.9.0 with CUDA 12.8 (separate from the repo's CPU-only `pyproject.toml`) |
+| `jobs/setup.job` | One-time setup as a CPU job on `rome`: environment, data, split, model weights |
+| `jobs/train_20k.job` | Training job on `gpu_h100`: 20k training passages, 1 epoch (pipeline and speed test) |
 | `results/` | Result JSON per run (committed) |
-| `logs/` | Slurm output per run |
+| `logs/` | Slurm output per job |
 
-Large files do not go into the repo. They go into a work folder in the Snellius home folder,
-shared by all big-data experiments:
+## Storage on Snellius
+
+Large files do not go into the repo. Following the course's Snellius guide, data and model
+weights go on scratch, and the environment and outputs go in the home folder:
 
 ```
-~/big-data-name-that-llm/
-├── hf-cache/          Hugging Face model cache (Qwen3-8B-Base, about 16 GB), shared
-└── qwen3-lora/        this experiment
-    ├── venv/          Python environment (about 3 GB)
-    ├── <run>-adapter/ LoRA adapter and head per run
+/scratch-shared/$USER/big-data-name-that-llm/   (scratch: files are deleted after 14 days)
+├── data/raw/open-pool/ntl_open_pool.parquet   Kaggle download
+├── data/pool.parquet                          the split from ../prepare.py
+└── hf-cache/                                  Qwen3-8B-Base weights (about 16 GB)
+
+~/big-data-name-that-llm/                      (home: kept)
+└── qwen3-lora/
+    ├── venv/                                  Python environment (uv, about 6 GB)
+    ├── <run>-adapter/                         LoRA adapter and head per run
     └── <run>-predictions.npz
 ```
 
-Check the free space with `myquota` (about 25 GB is needed). To use another folder, set `WORK_DIR`
-before the setup script and pass it to the job: `sbatch --export=ALL,WORK_DIR=$WORK_DIR ...`.
-The course project space `/projects/0/gusr0466` is only open to members of group `prjs0466`.
+Each training job copies `pool.parquet` to the node's `$TMPDIR` first. The weights load directly
+from scratch. If scratch has deleted the files, submit `jobs/setup.job` again; it downloads only
+what is missing. To use other folders, set `WORK_DIR` or `SCRATCH_DIR` and pass them to both jobs:
+`sbatch --export=ALL,WORK_DIR=... ...`.
+
+The environment uses uv, not the course's conda set-up, so the package versions match the local
+`uv` set-up. It is installed inside a job, because login nodes must not install packages or run
+for more than 15 minutes.
 
 ## Steps on Snellius
 
+Run all commands from the repo root on a login node, with no environment active.
+
 ```sh
-git clone https://github.com/richardharnisch/name-that-llm.git && cd name-that-llm
-git checkout big-data-accuracy
-# put the Kaggle token in ~/.kaggle/kaggle.json, then: chmod 600 ~/.kaggle/kaggle.json
-bash big-data-approach/qwen3-lora/setup_snellius.sh
-sbatch big-data-approach/qwen3-lora/jobs/train_20k.job
+git pull
+# Kaggle token in ~/.kaggle/kaggle.json, then: chmod 600 ~/.kaggle/kaggle.json
+sbatch big-data-approach/qwen3-lora/jobs/setup.job        # about 20-30 min on rome, under 16 SBU
+tail -f big-data-approach/qwen3-lora/logs/qwen3-setup-*.out   # wait for "Setup done"
+sbatch big-data-approach/qwen3-lora/jobs/train_20k.job    # about 20 min on an H100, about 65 SBU
 squeue -u $USER
 tail -f big-data-approach/qwen3-lora/logs/qwen3-20k-*.out
 ```

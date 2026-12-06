@@ -45,7 +45,8 @@ all five compared metrics matched exactly).
 `prepare.py` makes a single 80/10/10 prompt-hash split (`data/pool.parquet`) and
 `distilroberta/finetune_transformer.py` fine-tunes `distilroberta-base` on it. This is not one of the
 assignment's models, so it is only an extra reference point and it uses a different split from the
-cross-validation above. Both scripts find the data from their own location, so they can be run from any folder:
+cross-validation above. Both scripts find the data from their own location, so they can be run from any folder
+(`prepare.py --raw ... --out ...` writes the split elsewhere, for example to scratch on Snellius):
 
 ```sh
 uv run python big-data-approach/prepare.py

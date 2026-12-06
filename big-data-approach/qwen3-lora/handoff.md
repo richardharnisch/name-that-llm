@@ -109,23 +109,23 @@ H100 that is a few GPU-hours per epoch. One split first; 5-fold CV costs 5 times
 
 ## 8. Compute: Snellius
 
-The run needs a GPU. Snellius is the Dutch national supercomputer (SURF).
+The run needs a GPU. Snellius is the Dutch national supercomputer (SURF). The course's Snellius
+guide gives these rules:
 
-- It uses Slurm: `sbatch job.sh`, `squeue -u $USER`, `scancel`. Do not run heavy work on the
-  login node.
-- Example job scripts: `nlp1-student/part3/*.sh`. They ask for `--partition=gpu_a100`, 1 GPU,
-  2 hours. An H100 partition (`gpu_h100`) also exists. Check SURF's user documentation for
-  current partition names and limits.
-- The course scripts use the project space `/projects/0/gusr0466/`, but our account (`scur0831`)
-  is not in its group (`prjs0466`) and cannot write there (checked 2026-12-06). The scripts
-  therefore use `~/big-data-name-that-llm/` (shared Hugging Face cache) and its subfolder
-  `qwen3-lora/` (environment, adapters, predictions).
-- The GPU budget is probably the account `gpuuva089` (from the group `gpuuva089_access`).
-  Confirm with `accinfo`.
-- Compute is billed in SBUs from the course budget. GPU hours cost much more than CPU hours.
-- Setup instructions from the course: link in `nlp1-student/README.md` (Snellius section).
-- Download the Qwen3-8B weights (about 16 GB) once, from a login node or in a short job, into
-  the shared cache.
+- Login nodes: only edit files, move data and submit jobs. No installs, no heavy work; anything
+  over 15 minutes is killed. Installs go in a CPU job (`rome`, 16 cores, 16 SBU/h).
+- Costs: A100 128 SBU/h, H100 192 SBU/h, `gpu_mig` (1/8 A100, too small for 8B) 64 SBU/h. Jobs
+  are billed in whole slices (A100: 1 GPU + 18 cores + 120 GiB); one core over doubles the price.
+  Students: at most 2 jobs at the same time. `accinfo` shows the budget.
+- Storage: datasets on `/scratch-shared/$USER` (14 days), copied to `$TMPDIR` in the job. Code and
+  results in `$HOME` (200 GiB, kept).
+- Never run an AI agent on the cluster.
+- Our account (`scur0831`) cannot write to the course project space `/projects/0/gusr0466`
+  (group `prjs0466`). The GPU budget is probably the account `gpuuva089`.
+
+Set-up used here (see `README.md`): uv environment in `~/big-data-name-that-llm/qwen3-lora/venv`,
+installed by `jobs/setup.job`, with torch 2.9.0+cu128 (the course environment uses the same CUDA
+version). Data and weights on `/scratch-shared/$USER/big-data-name-that-llm/`.
 
 ## 9. Open questions for the user
 
