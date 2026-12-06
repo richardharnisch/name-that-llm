@@ -195,6 +195,7 @@ def fine_tuned_model(
     max_steps: int | None,
     save_checkpoint: bool = True,
     inner_rows: pd.DataFrame | None = None,
+    require_checkpoint: bool = False,
 ):
     """Train the fold model or restore a matching checkpoint."""
     config = experiment.training
@@ -237,6 +238,8 @@ def fine_tuned_model(
                 model.classification_head.load_state_dict(state)
             return model, info
         print("The saved checkpoint was trained with different settings or inputs.", flush=True)
+    if require_checkpoint:
+        raise ValueError(f"No matching checkpoint at {adapter_dir}.")
     # Full fine-tuning keeps float32 master weights and computes in bfloat16.
     load_dtype = torch.float32 if config.method == "full" else dtype
     if classification:
@@ -321,6 +324,7 @@ def run(
     limit_per_label: int | None = None,
     max_steps: int | None = None,
     retrain: bool = False,
+    require_checkpoints: bool = False,
     skip_missing: bool = False,
     device: str = "cuda",
     dtype: str = "auto",
@@ -333,6 +337,8 @@ def run(
 ) -> dict[str, dict]:
     if model_key not in experiment.models:
         raise ValueError(f"{experiment.name} runs with {experiment.models} only.")
+    if require_checkpoints and (experiment.training is None or retrain):
+        raise ValueError("--require-checkpoints requires a trained experiment without --retrain.")
     spec = model_spec(model_key)
     torch_dtype = resolve_dtype(dtype, device)
     all_folds = load_folds(data_dir)
@@ -404,6 +410,7 @@ def run(
                     retrain=retrain,
                     max_steps=max_steps,
                     inner_rows=inner_rows,
+                    require_checkpoint=require_checkpoints,
                 )
         elif model is None:
             model = load_model(spec, device, torch_dtype)

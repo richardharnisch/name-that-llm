@@ -77,6 +77,38 @@ Each fold's metrics record the selected epoch and the inner validation score.
 Outputs go to `artifacts/llm/full-study/job-<job-id>/{runs,adapters}/`. Set `NTL_RUN_ROOT`
 to a previous run directory to reuse its matching checkpoints after an interrupted job.
 
+### Follow-up jobs on Snellius
+
+Submit from the repository root. Replace `12345678` with the full comparison job ID.
+
+```sh
+full_run=artifacts/llm/full-study/job-12345678
+sbatch llm/snellius/qwen-ood-and-robustness.sbatch "$full_run" lora-head-selected
+sbatch llm/snellius/qwen-prompt-controls.sbatch
+sbatch llm/snellius/qwen-lora-rank-comparison.sbatch "$full_run"
+```
+
+1. **Domain shift and robustness.** Pass the Qwen experiment you choose from the full
+   comparison. The job evaluates that system on `ood-train-regen`, reusing the exact
+   checkpoints for a trained system. It also scores the Part 1 BPE-8000 logistic regression
+   on the original folds and on the same OOD, typography, and DIPPER rows as Qwen.
+   Keep the typography and DIPPER CSVs from the full comparison. This job uses both locked
+   environments (`uv sync --locked` and `uv sync --locked --project llm`) and the raw v7
+   passages (`uv run --locked ntl-download --data-only`). It uses the Part 1 checkpoints
+   under `artifacts/rope/log-linear-token-indicator` when available, or trains the same
+   baseline on the CPU. Set `PART1_RUN_DIR` to use a different local copy of those checkpoints
+   with their tokenizers and validation samples.
+2. **Prompt controls.** Run `zs-detailed` against `zs` for instruction wording, and
+   `fs1-shuffled` and `fs1-seed1` against the original `fs1` for demonstration order and
+   choice. Use the existing `zs` and `fs1` fold results from the baseline run. This job can
+   run independently of the full comparison.
+3. **LoRA rank.** Train rank 4 with the same classification head and checkpoint selection
+   as rank 16. The job keeps the LoRA scale (`alpha / rank`) at 2 in both cases.
+   Compare the five outer-fold scores, training time, peak GPU memory, and trainable
+   parameter count with the full study's rank-16 result.
+
+Outputs are under `artifacts/llm/{ood-and-robustness,prompt-controls,lora-rank-comparison}/job-<job-id>/`.
+
 ## The experiment
 
 - **Task:** 18-way classification; chance is 5.6%. The folds are the Part 1 folds

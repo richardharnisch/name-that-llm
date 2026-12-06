@@ -58,6 +58,7 @@ class Experiment:
 ZERO_SHOT = PromptConfig()
 ONE_SHOT = replace(ZERO_SHOT, shots=1)
 LORA = TrainingConfig()
+LORA_HEAD_SELECTED = replace(LORA, loss="classification", epochs=10)
 
 EXPERIMENTS = {
     e.name: e
@@ -161,7 +162,14 @@ EXPERIMENTS = {
             "lora-head-selected",
             "Q2 LoRA and head with prompt-held-out checkpoint selection",
             decoding="classify",
-            training=replace(LORA, loss="classification", epochs=10),
+            training=LORA_HEAD_SELECTED,
+            validation_patience=4,
+        ),
+        Experiment(
+            "lora-head-selected-r4",
+            "Q2 rank 4 LoRA and head with the same prompt-held-out checkpoint selection",
+            decoding="classify",
+            training=replace(LORA_HEAD_SELECTED, rank=4, alpha=8),
             validation_patience=4,
         ),
         Experiment("lora-r4", "Q2 LoRA rank 4", training=replace(LORA, rank=4, alpha=8)),

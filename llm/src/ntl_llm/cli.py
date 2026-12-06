@@ -146,6 +146,7 @@ def command_run(args) -> None:
         limit_per_label=args.limit_per_label,
         max_steps=args.max_steps,
         retrain=args.retrain,
+        require_checkpoints=args.require_checkpoints,
         skip_missing=args.skip_missing,
         device=device,
         dtype=args.dtype,
@@ -254,6 +255,10 @@ def main() -> None:
     run.add_argument("--limit-per-label", type=int, help="at most N rows per fold and label")
     run.add_argument("--max-steps", type=int, help="stop fine-tuning after N steps (checks)")
     run.add_argument("--retrain", action="store_true", help="train even if an adapter exists")
+    run.add_argument(
+        "--require-checkpoints", action="store_true",
+        help="evaluate existing matching checkpoints without training",
+    )
     run.add_argument("--skip-missing", action="store_true", help="skip sets not built yet")
     run.add_argument("--device")
     run.add_argument("--allow-cpu", action="store_true")
