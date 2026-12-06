@@ -24,9 +24,18 @@ fi
 if [ ! -x "$VENV/bin/python" ]; then
   echo "$(stamp) Creating environment in $VENV"
   uv venv --python 3.12 "$VENV"
-  uv pip install --python "$VENV/bin/python" -r "$REPO/big-data-approach/qwen3-lora/requirements.txt"
 fi
+# --no-config: ignore the repo's pyproject.toml, which points torch at the CPU-only index.
+# Runs every time; it is fast when everything is already installed.
+uv pip install --no-config --python "$VENV/bin/python" -r "$REPO/big-data-approach/qwen3-lora/requirements.txt"
 PY=$VENV/bin/python
+# The login node has no GPU, so check the build of torch, not the GPU itself.
+if ! "$PY" -c "import torch, sys; sys.exit(torch.version.cuda is None)"; then
+  echo "ERROR: torch in $VENV is a CPU-only build: $("$PY" -c 'import torch; print(torch.__version__)')"
+  echo "Delete the environment and run this script again: rm -rf $VENV"
+  exit 1
+fi
+echo "$(stamp) torch $("$PY" -c 'import torch; print(torch.__version__, "CUDA", torch.version.cuda)')"
 
 # 2. Open Pool data from Kaggle (about 220 MB zip).
 if [ ! -f "$RAW/open-pool/ntl_open_pool.parquet" ]; then

@@ -11,3 +11,4 @@ pyarrow>=18
 scikit-learn>=1.6,<2
 huggingface_hub
 kaggle
+six  # needed by kaggle, but not declared by it

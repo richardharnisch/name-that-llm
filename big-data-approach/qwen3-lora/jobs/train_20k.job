@@ -21,6 +21,8 @@ HERE=big-data-approach/qwen3-lora
 mkdir -p "$EXP_DIR"
 date '+[%H:%M:%S-%d/%m/%y]'
 nvidia-smi --query-gpu=name,memory.total --format=csv
+"$VENV/bin/python" -c "import torch, sys; ok = torch.cuda.is_available(); print('torch', torch.__version__, 'cuda available:', ok); sys.exit(not ok)" \
+  || { echo "ERROR: no GPU visible to torch; stopping"; exit 1; }
 "$VENV/bin/python" $HERE/train.py \
   --train-size 20000 --epochs 1 \
   --output $HERE/results/$RUN.json \
