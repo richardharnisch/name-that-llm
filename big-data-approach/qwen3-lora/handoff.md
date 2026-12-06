@@ -118,7 +118,8 @@ The run needs a GPU. Snellius is the Dutch national supercomputer (SURF).
   current partition names and limits.
 - The course scripts use the project space `/projects/0/gusr0466/`, but our account (`scur0831`)
   is not in its group (`prjs0466`) and cannot write there (checked 2026-12-06). The scripts
-  therefore use `$HOME/qwen3-work` for the environment, the Hugging Face cache and the adapters.
+  therefore use `~/big-data-name-that-llm/` (shared Hugging Face cache) and its subfolder
+  `qwen3-lora/` (environment, adapters, predictions).
 - The GPU budget is probably the account `gpuuva089` (from the group `gpuuva089_access`).
   Confirm with `accinfo`.
 - Compute is billed in SBUs from the course budget. GPU hours cost much more than CPU hours.

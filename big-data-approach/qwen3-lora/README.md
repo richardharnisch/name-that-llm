@@ -19,11 +19,21 @@ log loss and can save the class probabilities.
 | `results/` | Result JSON per run (committed) |
 | `logs/` | Slurm output per run |
 
-Large outputs (LoRA adapters, predictions, the Hugging Face cache, the environment) go to
-`$HOME/qwen3-work` (about 25 GB), not into the repo. Check the free space with `myquota`. To use
-another folder, set `PROJECT_DIR` before the setup script and pass it to the job:
-`sbatch --export=ALL,PROJECT_DIR=$PROJECT_DIR ...`. The course project space
-`/projects/0/gusr0466` is only open to members of group `prjs0466`.
+Large files do not go into the repo. They go into a work folder in the Snellius home folder,
+shared by all big-data experiments:
+
+```
+~/big-data-name-that-llm/
+├── hf-cache/          Hugging Face model cache (Qwen3-8B-Base, about 16 GB), shared
+└── qwen3-lora/        this experiment
+    ├── venv/          Python environment (about 3 GB)
+    ├── <run>-adapter/ LoRA adapter and head per run
+    └── <run>-predictions.npz
+```
+
+Check the free space with `myquota` (about 25 GB is needed). To use another folder, set `WORK_DIR`
+before the setup script and pass it to the job: `sbatch --export=ALL,WORK_DIR=$WORK_DIR ...`.
+The course project space `/projects/0/gusr0466` is only open to members of group `prjs0466`.
 
 ## Steps on Snellius
 

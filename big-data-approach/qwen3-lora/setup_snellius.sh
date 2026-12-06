@@ -5,12 +5,14 @@
 # Each step is skipped if its output already exists, so the script is safe to run again.
 set -euo pipefail
 
-PROJECT_DIR=${PROJECT_DIR:-$HOME/qwen3-work}
-export HF_HOME=${HF_HOME:-$PROJECT_DIR/hf-cache}
-VENV=${VENV:-$PROJECT_DIR/venv-qwen3}
+# Shared work folder for all big-data experiments; this experiment has its own subfolder.
+WORK_DIR=${WORK_DIR:-$HOME/big-data-name-that-llm}
+EXP_DIR=$WORK_DIR/qwen3-lora
+export HF_HOME=${HF_HOME:-$WORK_DIR/hf-cache}   # shared model cache, reused by other experiments
+VENV=${VENV:-$EXP_DIR/venv}
 REPO=$(git rev-parse --show-toplevel)
 RAW=$REPO/big-data-approach/data/raw
-mkdir -p "$PROJECT_DIR" "$HF_HOME" "$RAW"
+mkdir -p "$EXP_DIR" "$HF_HOME" "$RAW"
 
 stamp() { date '+[%H:%M:%S]'; }
 
