@@ -1,0 +1,19 @@
+{
+  "passages": 900,
+  "settings": {
+    "lex_diversity": 40,
+    "order_diversity": 20,
+    "top_p": 0.75,
+    "sentence_window": 3,
+    "seed": 42
+  },
+  "mean": {
+    "words": 110.2178,
+    "paraphrase_words": 116.2678,
+    "length_ratio": 1.0725,
+    "word_jaccard": 0.485,
+    "semantic_similarity": 0.918
+  },
+  "em_dash_share_before": 0.48444444444444446,
+  "em_dash_share_after": 0.06
+}

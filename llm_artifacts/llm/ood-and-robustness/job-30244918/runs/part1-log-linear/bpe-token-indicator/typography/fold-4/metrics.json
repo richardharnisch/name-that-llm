@@ -1,0 +1,22 @@
+{
+  "fold": 4,
+  "rows": 645,
+  "train_accuracy": null,
+  "validation_accuracy": 0.2496124031007752,
+  "validation_macro_f1": 0.234484972489953,
+  "validation_log_loss": 2.463226079940796,
+  "invalid_rate": 0.0,
+  "family_accuracy": 0.5364341085271318,
+  "top_prediction_share": 0.17364341085271318,
+  "ece": 0.09990869642690171,
+  "mean_confidence": 0.14970369637012482,
+  "resources": {
+    "inference": {
+      "device": "cpu",
+      "seconds": 2.189
+    },
+    "part1_fit_and_evaluation_seconds": 30.08130129496567,
+    "trainable_parameters": 144018
+  },
+  "part1_training_run": "artifacts/llm/ood-and-robustness/job-30244918/part1-training"
+}

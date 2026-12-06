@@ -1,0 +1,665 @@
+{
+  "folds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "model": "qwen3.5-0.8b",
+  "encoder": "lora-head-selected",
+  "dataset": "typography",
+  "scores": {
+    "train_accuracy": null,
+    "validation_accuracy": {
+      "values": [
+        0.2384393063583815,
+        0.239880059970015,
+        0.31946508172362553,
+        0.1971153846153846,
+        0.28217054263565894
+      ],
+      "mean": 0.2554140750606131,
+      "std": 0.046761698313356595
+    },
+    "validation_macro_f1": {
+      "values": [
+        0.1939061709737474,
+        0.1984788418565073,
+        0.31470943536105334,
+        0.1975807222039153,
+        0.2871069689633149
+      ],
+      "mean": 0.2383564278717077,
+      "std": 0.05795494454055099
+    },
+    "validation_log_loss": {
+      "values": [
+        3.1141631603240967,
+        3.2750747203826904,
+        4.149628639221191,
+        5.642617702484131,
+        6.178380966186523
+      ],
+      "mean": 4.471973037719726,
+      "std": 1.3840480578647238
+    }
+  },
+  "extra_scores": {
+    "rows": {
+      "values": [
+        692,
+        667,
+        673,
+        624,
+        645
+      ],
+      "mean": 660.2,
+      "std": 26.281171967779517
+    },
+    "invalid_rate": {
+      "values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mean": 0.0,
+      "std": 0.0
+    },
+    "family_accuracy": {
+      "values": [
+        0.4797687861271676,
+        0.5172413793103449,
+        0.6210995542347697,
+        0.4791666666666667,
+        0.5643410852713179
+      ],
+      "mean": 0.5323234943220533,
+      "std": 0.06066595177049706
+    },
+    "top_prediction_share": {
+      "values": [
+        0.24710982658959538,
+        0.1619190404797601,
+        0.10401188707280833,
+        0.15544871794871795,
+        0.11007751937984496
+      ],
+      "mean": 0.15571339829414535,
+      "std": 0.05733141996897775
+    },
+    "ece": {
+      "values": [
+        0.287516857158242,
+        0.2961190829480784,
+        0.4711322641390394,
+        0.5735272933514073,
+        0.5654651840527852
+      ],
+      "mean": 0.4387521363299105,
+      "std": 0.14007614864198084
+    },
+    "mean_confidence": {
+      "values": [
+        0.5259561538696289,
+        0.5359991192817688,
+        0.7856795191764832,
+        0.7706426978111267,
+        0.8476356863975525
+      ],
+      "mean": 0.6931826353073121,
+      "std": 0.15089966335604119
+    }
+  },
+  "resources": {
+    "0": {
+      "inference": {
+        "seconds": 6.11,
+        "peak_gpu_memory_gb": 3.741,
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "tokens": 271310,
+        "tokens_per_second": 44426.3,
+        "rows": 692
+      },
+      "training": {
+        "seconds": 838.03,
+        "peak_gpu_memory_gb": 11.797,
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "tokens": 10630737,
+        "tokens_per_second": 12685.3,
+        "train_rows": 3078
+      },
+      "trainable_parameters": 10242066,
+      "inner_validation": {
+        "selected_epoch": 5.0,
+        "selected_step": 965,
+        "accuracy": 0.3502604166666667,
+        "log_loss": 1.8687492609024048,
+        "rows": 768,
+        "prompt_ids": [
+          "g005",
+          "g006",
+          "g011",
+          "g013",
+          "g020",
+          "g029",
+          "g038",
+          "m001",
+          "n002",
+          "n005",
+          "n011",
+          "n024",
+          "n034",
+          "n039",
+          "n049",
+          "n051",
+          "n053",
+          "n055",
+          "n060",
+          "n069",
+          "n082",
+          "n099",
+          "n120",
+          "n129",
+          "n133",
+          "n138",
+          "n153",
+          "n155",
+          "n164",
+          "n166",
+          "n172",
+          "n176",
+          "n205",
+          "n224",
+          "n225",
+          "n236",
+          "n242",
+          "n246",
+          "n254",
+          "n270",
+          "n272",
+          "n274",
+          "n282",
+          "n288",
+          "n291"
+        ]
+      }
+    },
+    "1": {
+      "inference": {
+        "seconds": 7.0,
+        "peak_gpu_memory_gb": 3.753,
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "tokens": 264938,
+        "tokens_per_second": 37822.9,
+        "rows": 667
+      },
+      "training": {
+        "seconds": 830.98,
+        "peak_gpu_memory_gb": 11.527,
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "tokens": 10613160,
+        "tokens_per_second": 12771.8,
+        "train_rows": 3078
+      },
+      "trainable_parameters": 10242066,
+      "inner_validation": {
+        "selected_epoch": 5.0,
+        "selected_step": 965,
+        "accuracy": 0.3307291666666667,
+        "log_loss": 2.1826086044311523,
+        "rows": 768,
+        "prompt_ids": [
+          "g005",
+          "g006",
+          "g013",
+          "g016",
+          "g021",
+          "g030",
+          "g037",
+          "m001",
+          "n002",
+          "n005",
+          "n011",
+          "n023",
+          "n032",
+          "n035",
+          "n045",
+          "n049",
+          "n050",
+          "n051",
+          "n057",
+          "n066",
+          "n078",
+          "n102",
+          "n114",
+          "n123",
+          "n128",
+          "n131",
+          "n151",
+          "n155",
+          "n163",
+          "n165",
+          "n168",
+          "n177",
+          "n203",
+          "n213",
+          "n217",
+          "n232",
+          "n236",
+          "n243",
+          "n249",
+          "n265",
+          "n266",
+          "n268",
+          "n277",
+          "n284",
+          "n287"
+        ]
+      }
+    },
+    "2": {
+      "inference": {
+        "seconds": 5.96,
+        "peak_gpu_memory_gb": 3.744,
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "tokens": 264065,
+        "tokens_per_second": 44322.6,
+        "rows": 673
+      },
+      "training": {
+        "seconds": 924.88,
+        "peak_gpu_memory_gb": 11.795,
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "tokens": 11809510,
+        "tokens_per_second": 12768.7,
+        "train_rows": 3078
+      },
+      "trainable_parameters": 10242066,
+      "inner_validation": {
+        "selected_epoch": 8.0,
+        "selected_step": 1544,
+        "accuracy": 0.3511450381679389,
+        "log_loss": 3.987973213195801,
+        "rows": 786,
+        "prompt_ids": [
+          "g002",
+          "g004",
+          "g005",
+          "g031",
+          "g044",
+          "g047",
+          "g056",
+          "m001",
+          "n005",
+          "n018",
+          "n028",
+          "n035",
+          "n040",
+          "n059",
+          "n061",
+          "n062",
+          "n068",
+          "n093",
+          "n108",
+          "n110",
+          "n126",
+          "n137",
+          "n144",
+          "n159",
+          "n162",
+          "n164",
+          "n170",
+          "n172",
+          "n176",
+          "n181",
+          "n203",
+          "n208",
+          "n216",
+          "n217",
+          "n227",
+          "n234",
+          "n243",
+          "n245",
+          "n252",
+          "n253",
+          "n267",
+          "n268",
+          "n272",
+          "n279",
+          "n289",
+          "n293"
+        ]
+      }
+    },
+    "3": {
+      "inference": {
+        "seconds": 5.5,
+        "peak_gpu_memory_gb": 3.753,
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "tokens": 243215,
+        "tokens_per_second": 44232.1,
+        "rows": 624
+      },
+      "training": {
+        "seconds": 829.91,
+        "peak_gpu_memory_gb": 11.774,
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "tokens": 10588014,
+        "tokens_per_second": 12758.0,
+        "train_rows": 3072
+      },
+      "trainable_parameters": 10242066,
+      "inner_validation": {
+        "selected_epoch": 5.0,
+        "selected_step": 960,
+        "accuracy": 0.36259541984732824,
+        "log_loss": 3.694430112838745,
+        "rows": 786,
+        "prompt_ids": [
+          "g004",
+          "g008",
+          "g031",
+          "g041",
+          "g046",
+          "g050",
+          "g056",
+          "m024",
+          "m161",
+          "m174",
+          "n004",
+          "n035",
+          "n041",
+          "n044",
+          "n049",
+          "n051",
+          "n055",
+          "n057",
+          "n066",
+          "n068",
+          "n078",
+          "n085",
+          "n090",
+          "n103",
+          "n104",
+          "n113",
+          "n130",
+          "n153",
+          "n195",
+          "n198",
+          "n203",
+          "n207",
+          "n224",
+          "n234",
+          "n235",
+          "n236",
+          "n237",
+          "n244",
+          "n246",
+          "n254",
+          "n262",
+          "n270",
+          "n274",
+          "n282",
+          "n284",
+          "n288"
+        ]
+      }
+    },
+    "4": {
+      "inference": {
+        "seconds": 5.72,
+        "peak_gpu_memory_gb": 3.749,
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "tokens": 253599,
+        "tokens_per_second": 44330.2,
+        "rows": 645
+      },
+      "training": {
+        "seconds": 922.02,
+        "peak_gpu_memory_gb": 11.755,
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "tokens": 11770870,
+        "tokens_per_second": 12766.4,
+        "train_rows": 3072
+      },
+      "trainable_parameters": 10242066,
+      "inner_validation": {
+        "selected_epoch": 10.0,
+        "selected_step": 1920,
+        "accuracy": 0.3371501272264631,
+        "log_loss": 5.4935760498046875,
+        "rows": 786,
+        "prompt_ids": [
+          "g005",
+          "g006",
+          "g031",
+          "g041",
+          "g044",
+          "g048",
+          "g054",
+          "m001",
+          "m066",
+          "m156",
+          "n003",
+          "n043",
+          "n050",
+          "n052",
+          "n056",
+          "n058",
+          "n060",
+          "n062",
+          "n069",
+          "n075",
+          "n081",
+          "n090",
+          "n093",
+          "n105",
+          "n106",
+          "n115",
+          "n128",
+          "n154",
+          "n194",
+          "n198",
+          "n202",
+          "n205",
+          "n225",
+          "n234",
+          "n235",
+          "n237",
+          "n240",
+          "n243",
+          "n246",
+          "n255",
+          "n266",
+          "n270",
+          "n274",
+          "n282",
+          "n284",
+          "n287"
+        ]
+      }
+    }
+  },
+  "settings": {
+    "model_repo": "Qwen/Qwen3.5-0.8B",
+    "model_revision": "2fc06364715b967f1860aea9cf38778875588b17",
+    "experiment": {
+      "name": "lora-head-selected",
+      "question": "Q2 LoRA and head with prompt-held-out checkpoint selection",
+      "prompt": {
+        "instruction": "basic",
+        "framing": "letter",
+        "shots": 0,
+        "demo_order": "grouped",
+        "demo_format": "turns",
+        "demo_seed": 0,
+        "nested_shots": false
+      },
+      "decoding": "classify",
+      "temperature": 1.0,
+      "top_p": 1.0,
+      "sample_seed": 0,
+      "training": {
+        "method": "lora",
+        "rank": 16,
+        "alpha": 32,
+        "dropout": 0.05,
+        "targets": "all",
+        "learning_rate": 0.0002,
+        "epochs": 10,
+        "batch_size": 16,
+        "micro_batch_size": 8,
+        "warmup_ratio": 0.05,
+        "weight_decay": 0.0,
+        "loss": "classification",
+        "gradient_checkpointing": false,
+        "seed": 0
+      },
+      "sets": [
+        "folds"
+      ],
+      "models": [
+        "qwen3.5-0.8b",
+        "qwen3.5-4b"
+      ],
+      "validation_patience": 4
+    },
+    "demonstration_ids": {
+      "0": [],
+      "1": [],
+      "2": [],
+      "3": [],
+      "4": []
+    },
+    "content_free_label_probabilities": {},
+    "limit_per_label": null,
+    "max_steps": null,
+    "dtype": "torch.bfloat16"
+  },
+  "pooled_out_of_fold_classification_report": {
+    "claude-fable-5": {
+      "precision": 0.14893617021276595,
+      "recall": 0.14285714285714285,
+      "f1-score": 0.14583333333333334,
+      "support": 196.0
+    },
+    "claude-opus-4-6": {
+      "precision": 0.31339031339031337,
+      "recall": 0.5,
+      "f1-score": 0.38528896672504376,
+      "support": 220.0
+    },
+    "claude-opus-4-8": {
+      "precision": 0.19791666666666666,
+      "recall": 0.31666666666666665,
+      "f1-score": 0.24358974358974358,
+      "support": 180.0
+    },
+    "claude-opus-5": {
+      "precision": 0.3333333333333333,
+      "recall": 0.5576036866359447,
+      "f1-score": 0.41724137931034483,
+      "support": 217.0
+    },
+    "claude-sonnet-5": {
+      "precision": 0.3868312757201646,
+      "recall": 0.42727272727272725,
+      "f1-score": 0.4060475161987041,
+      "support": 220.0
+    },
+    "gemini-3.1-pro-preview": {
+      "precision": 0.49019607843137253,
+      "recall": 0.5905511811023622,
+      "f1-score": 0.5357142857142857,
+      "support": 127.0
+    },
+    "gemini-3.6-flash": {
+      "precision": 0.29464285714285715,
+      "recall": 0.2661290322580645,
+      "f1-score": 0.2796610169491525,
+      "support": 124.0
+    },
+    "gemini-3.7-flash": {
+      "precision": 0.3394495412844037,
+      "recall": 0.26618705035971224,
+      "f1-score": 0.29838709677419356,
+      "support": 139.0
+    },
+    "gemini-3.8-flash": {
+      "precision": 0.4387755102040816,
+      "recall": 0.27044025157232704,
+      "f1-score": 0.3346303501945525,
+      "support": 159.0
+    },
+    "glm-5.3": {
+      "precision": 0.10891089108910891,
+      "recall": 0.17098445595854922,
+      "f1-score": 0.13306451612903225,
+      "support": 193.0
+    },
+    "glm-5.3-flash": {
+      "precision": 0.15161290322580645,
+      "recall": 0.24102564102564103,
+      "f1-score": 0.18613861386138614,
+      "support": 195.0
+    },
+    "gpt-5.5": {
+      "precision": 0.35365853658536583,
+      "recall": 0.14720812182741116,
+      "f1-score": 0.2078853046594982,
+      "support": 197.0
+    },
+    "gpt-5.6-luna": {
+      "precision": 0.2542372881355932,
+      "recall": 0.06880733944954129,
+      "f1-score": 0.10830324909747292,
+      "support": 218.0
+    },
+    "gpt-5.6-sol": {
+      "precision": 0.2905982905982906,
+      "recall": 0.18478260869565216,
+      "f1-score": 0.22591362126245848,
+      "support": 184.0
+    },
+    "gpt-5.6-terra": {
+      "precision": 0.16666666666666666,
+      "recall": 0.04639175257731959,
+      "f1-score": 0.07258064516129033,
+      "support": 194.0
+    },
+    "gpt-6-astra": {
+      "precision": 0.5666666666666667,
+      "recall": 0.15668202764976957,
+      "f1-score": 0.24548736462093862,
+      "support": 217.0
+    },
+    "kimi-k3": {
+      "precision": 0.06501547987616099,
+      "recall": 0.11170212765957446,
+      "f1-score": 0.0821917808219178,
+      "support": 188.0
+    },
+    "qwen3.8-max": {
+      "precision": 0.2840909090909091,
+      "recall": 0.18796992481203006,
+      "f1-score": 0.22624434389140272,
+      "support": 133.0
+    },
+    "accuracy": 0.2559830354438049,
+    "macro avg": {
+      "precision": 0.2880516321289182,
+      "recall": 0.25851454102113536,
+      "f1-score": 0.25190017379415286,
+      "support": 3301.0
+    },
+    "weighted avg": {
+      "precision": 0.28518444293632883,
+      "recall": 0.2559830354438049,
+      "f1-score": 0.2470356443557891,
+      "support": 3301.0
+    }
+  }
+}
