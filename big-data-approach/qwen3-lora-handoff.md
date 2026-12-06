@@ -45,7 +45,8 @@ model learns the prompt, not the author, and scores are too high.
 
 1. `big-data-approach/prepare.py`: one 80/10/10 train/val/test split from a SHA-256 hash of
    `prompt_canon`. Writes `data/pool.parquet` with a `split` column. **Run it from inside
-   `big-data-approach/`** (its paths are relative to that folder).
+   `big-data-approach/`** (its paths are relative to that folder). Caveat: the 1,925 passages
+   with an empty `prompt_canon` all get the same hash, so they all land in one split.
 2. `big-data-approach/make_folds.py`: 5 prompt-grouped, label-balanced folds (seed 42), in the
    same `folds.csv` format as the small data. Run it from the repo root.
 
