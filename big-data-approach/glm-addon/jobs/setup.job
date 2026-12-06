@@ -3,8 +3,11 @@
 #   1. build llama.cpp (pinned version) and the scorer with CUDA for H100s
 #   2. download GLM-5.3-Flash and GLM-5.3, UD-IQ3_XXS GGUF from unsloth (~120 GB + ~282 GB, to scratch)
 #   3. pick the 500 pilot passages from the val sample of the Qwen3 run (needs its predictions file)
-# Submit from the repo root, after the Qwen3 8B training run has finished:
+# Submit from the repo root:
 #   sbatch big-data-approach/glm-addon/jobs/setup.job
+# It can be submitted early (for example while the Qwen3 runs train): steps 1 and 2 do not need the
+# Qwen3 results. Step 3 is skipped until the 8B predictions exist; run_pilot.sh runs this job again
+# later, and then only step 3 does work.
 # Steps already done are skipped, so the job is safe to run again.
 #SBATCH --job-name=glm-setup
 #SBATCH --partition=rome
@@ -45,7 +48,11 @@ du -sh "$GGUF_DIR"/*
 
 # 3. Pilot passages (val sample, GLM mass >= 0.05, 500 at random).
 PRED=big-data-approach/qwen3-lora/results/qwen3-8b-lora-3ep-predictions.npz
-[ -f "$PRED" ] || { echo "ERROR: $PRED not found. Run this after the 8B training run has finished."; exit 1; }
+if [ ! -f "$PRED" ]; then
+  echo "$(stamp) Build and download done. Passages NOT picked yet: $PRED does not exist (8B run not finished)."
+  echo "Run run_pilot.sh when the training runs have finished; its setup job then only picks the passages."
+  exit 0
+fi
 if [ ! -f "$RESULTS/passages.bin" ]; then
   "$PY" big-data-approach/glm-addon/prepare_pilot.py --pool "$SCRATCH_DIR/data/pool.parquet" \
     --predictions "$PRED" --n 500 --tau 0.05 --out-dir "$RESULTS"
