@@ -5,7 +5,7 @@
 # Each step is skipped if its output already exists, so the script is safe to run again.
 set -euo pipefail
 
-PROJECT_DIR=${PROJECT_DIR:-/projects/0/gusr0466/$USER}
+PROJECT_DIR=${PROJECT_DIR:-$HOME/qwen3-work}
 export HF_HOME=${HF_HOME:-$PROJECT_DIR/hf-cache}
 VENV=${VENV:-$PROJECT_DIR/venv-qwen3}
 REPO=$(git rev-parse --show-toplevel)

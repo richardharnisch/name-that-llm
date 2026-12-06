@@ -19,8 +19,11 @@ log loss and can save the class probabilities.
 | `results/` | Result JSON per run (committed) |
 | `logs/` | Slurm output per run |
 
-Large outputs (LoRA adapters, predictions, the Hugging Face cache, the environment) go to the
-project space `/projects/0/gusr0466/$USER`, not into the repo.
+Large outputs (LoRA adapters, predictions, the Hugging Face cache, the environment) go to
+`$HOME/qwen3-work` (about 25 GB), not into the repo. Check the free space with `myquota`. To use
+another folder, set `PROJECT_DIR` before the setup script and pass it to the job:
+`sbatch --export=ALL,PROJECT_DIR=$PROJECT_DIR ...`. The course project space
+`/projects/0/gusr0466` is only open to members of group `prjs0466`.
 
 ## Steps on Snellius
 

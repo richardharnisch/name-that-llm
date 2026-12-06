@@ -116,9 +116,11 @@ The run needs a GPU. Snellius is the Dutch national supercomputer (SURF).
 - Example job scripts: `nlp1-student/part3/*.sh`. They ask for `--partition=gpu_a100`, 1 GPU,
   2 hours. An H100 partition (`gpu_h100`) also exists. Check SURF's user documentation for
   current partition names and limits.
-- The course scripts use the project space `/projects/0/gusr0466/`. Put the dataset, the
-  Hugging Face cache (`HF_HOME`) and the checkpoints there, not in the small home folder.
-  Confirm access to that path first.
+- The course scripts use the project space `/projects/0/gusr0466/`, but our account (`scur0831`)
+  is not in its group (`prjs0466`) and cannot write there (checked 2026-12-06). The scripts
+  therefore use `$HOME/qwen3-work` for the environment, the Hugging Face cache and the adapters.
+- The GPU budget is probably the account `gpuuva089` (from the group `gpuuva089_access`).
+  Confirm with `accinfo`.
 - Compute is billed in SBUs from the course budget. GPU hours cost much more than CPU hours.
 - Setup instructions from the course: link in `nlp1-student/README.md` (Snellius section).
 - Download the Qwen3-8B weights (about 16 GB) once, from a login node or in a short job, into

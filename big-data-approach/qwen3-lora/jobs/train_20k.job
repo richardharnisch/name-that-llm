@@ -9,7 +9,7 @@
 #SBATCH --output=big-data-approach/qwen3-lora/logs/%x-%j.out
 
 set -euo pipefail
-PROJECT_DIR=${PROJECT_DIR:-/projects/0/gusr0466/$USER}
+PROJECT_DIR=${PROJECT_DIR:-$HOME/qwen3-work}
 export HF_HOME=${HF_HOME:-$PROJECT_DIR/hf-cache}
 export HF_HUB_OFFLINE=1          # weights are already in the cache; compute nodes need no internet
 export TOKENIZERS_PARALLELISM=false
