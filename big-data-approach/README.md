@@ -18,6 +18,7 @@ small-data runs), 5-fold cross-validation with whole prompts in one fold, and a 
 | `distilroberta/` | DistilRoBERTa fine-tune: script, results and logs (finished) |
 | `qwen3-lora/` | Qwen3-8B LoRA fine-tune (in progress); start with `qwen3-lora/handoff.md` |
 | `glm-addon/` | Pilot: GLM-5.3 likelihood features to improve the two GLM classes of the Qwen3 classifier |
+| `claude-api/` | Reference point: zero-shot and few-shot classification with the Claude API (no training) |
 
 ## Files
 
