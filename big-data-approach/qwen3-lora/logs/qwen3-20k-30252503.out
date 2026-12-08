@@ -1,0 +1,50 @@
+[13:51:24-06/12/26]
+name, memory.total [MiB], driver_version
+NVIDIA H100, 95830 MiB, 620.70.06
+torch 2.9.0+cu128 cuda available: True
+/home/scur0831/big-data-name-that-llm/qwen3-lora/venv/lib/python3.12/site-packages/peft/import_utils.py:52: FutureWarning: Support for Transformers < 5.6 is deprecated in PEFT and will be removed in the next release, v1.0. You have Transformers 4.57.6. Please upgrade to Transformers >= 5.6.
+  warnings.warn(
+device cuda
+{'train': 20000, 'val': 5000, 'test': 5000} rows; mean train length 142 tokens
+Loading checkpoint shards:   0%|          | 0/5 [00:00<?, ?it/s]Loading checkpoint shards:  20%|██        | 1/5 [00:10<00:40, 10.05s/it]Loading checkpoint shards:  40%|████      | 2/5 [00:18<00:26,  8.89s/it]Loading checkpoint shards:  60%|██████    | 3/5 [00:33<00:23, 11.63s/it]Loading checkpoint shards:  80%|████████  | 4/5 [01:02<00:18, 18.80s/it]Loading checkpoint shards: 100%|██████████| 5/5 [01:02<00:00, 12.07s/it]Loading checkpoint shards: 100%|██████████| 5/5 [01:02<00:00, 12.59s/it]
+Some weights of Qwen3ForSequenceClassification were not initialized from the model checkpoint at Qwen/Qwen3-8B-Base and are newly initialized: ['score.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+trainable params: 43,720,704 || all params: 7,612,199,936 || trainable%: 0.5744
+You're using a Qwen2TokenizerFast tokenizer. Please note that with a fast tokenizer, using the `__call__` method is faster than using a method to encode the text followed by a call to the `pad` method to get a padded encoding.
+`use_cache=True` is incompatible with gradient checkpointing. Setting `use_cache=False`.
+step 20/625 loss 9.350 26.7 samples/s, 0.4 min done, about 12 min left
+step 40/625 loss 4.422 27.2 samples/s, 0.8 min done, about 11 min left
+step 60/625 loss 3.066 28.5 samples/s, 1.1 min done, about 11 min left
+step 80/625 loss 2.670 28.9 samples/s, 1.5 min done, about 10 min left
+step 100/625 loss 2.517 29.0 samples/s, 1.8 min done, about 10 min left
+step 120/625 loss 2.386 29.7 samples/s, 2.2 min done, about 9 min left
+step 140/625 loss 2.248 29.6 samples/s, 2.5 min done, about 9 min left
+step 160/625 loss 1.993 29.7 samples/s, 2.9 min done, about 8 min left
+step 180/625 loss 2.017 29.6 samples/s, 3.2 min done, about 8 min left
+step 200/625 loss 1.861 29.8 samples/s, 3.6 min done, about 8 min left
+step 220/625 loss 1.886 29.9 samples/s, 3.9 min done, about 7 min left
+step 240/625 loss 1.751 29.9 samples/s, 4.3 min done, about 7 min left
+step 260/625 loss 1.819 29.8 samples/s, 4.7 min done, about 7 min left
+step 280/625 loss 1.731 30.0 samples/s, 5.0 min done, about 6 min left
+step 300/625 loss 1.778 30.0 samples/s, 5.3 min done, about 6 min left
+step 320/625 loss 1.750 30.1 samples/s, 5.7 min done, about 5 min left
+step 340/625 loss 1.626 30.0 samples/s, 6.1 min done, about 5 min left
+step 360/625 loss 1.618 30.0 samples/s, 6.4 min done, about 5 min left
+step 380/625 loss 1.565 29.9 samples/s, 6.8 min done, about 4 min left
+step 400/625 loss 1.514 29.9 samples/s, 7.1 min done, about 4 min left
+step 420/625 loss 1.584 29.7 samples/s, 7.5 min done, about 4 min left
+step 440/625 loss 1.499 29.7 samples/s, 7.9 min done, about 3 min left
+step 460/625 loss 1.488 29.8 samples/s, 8.2 min done, about 3 min left
+step 480/625 loss 1.569 29.8 samples/s, 8.6 min done, about 3 min left
+step 500/625 loss 1.545 29.9 samples/s, 8.9 min done, about 2 min left
+step 520/625 loss 1.448 29.9 samples/s, 9.3 min done, about 2 min left
+step 540/625 loss 1.414 29.9 samples/s, 9.6 min done, about 2 min left
+step 560/625 loss 1.385 29.9 samples/s, 10.0 min done, about 1 min left
+step 580/625 loss 1.366 29.9 samples/s, 10.3 min done, about 1 min left
+step 600/625 loss 1.430 30.0 samples/s, 10.7 min done, about 0 min left
+step 620/625 loss 1.438 30.0 samples/s, 11.0 min done, about 0 min left
+epoch 1: {'epoch': 1, 'val_acc': 0.4722, 'val_macro_f1': 0.42249034946612457, 'val_log_loss': 1.4153400659561157}
+{'model': 'Qwen/Qwen3-8B-Base', 'train_rows': 20000, 'epochs': 1, 'args': {'model': 'Qwen/Qwen3-8B-Base', 'pool': '/scratch-local/scur0831.30252503/pool.parquet', 'train_size': 20000, 'eval_size': 5000, 'epochs': 1, 'batch_size': 16, 'grad_accum': 2, 'eval_batch_size': 64, 'max_length': 256, 'lr': 0.0001, 'lora_r': 16, 'lora_alpha': 32, 'lora_dropout': 0.05, 'no_grad_checkpointing': False, 'seed': 42, 'max_hours': 100.0, 'log_every': 20, 'save_adapter': '/home/scur0831/big-data-name-that-llm/qwen3-lora/qwen3-8b-lora-20k-adapter', 'save_predictions': '/home/scur0831/big-data-name-that-llm/qwen3-lora/qwen3-8b-lora-20k-predictions.npz', 'output': 'big-data-approach/qwen3-lora/results/qwen3-8b-lora-20k.json'}, 'labels': ['claude-fable-5', 'claude-opus-4-6', 'claude-opus-4-8', 'claude-opus-5', 'claude-sonnet-5', 'gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-3.8-flash', 'glm-5.3', 'glm-5.3-flash', 'gpt-5.5', 'gpt-5.6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-6-astra', 'kimi-k3', 'qwen3.8-max'], 'epoch_scores': [{'epoch': 1, 'val_acc': 0.4722, 'val_macro_f1': 0.42249034946612457, 'val_log_loss': 1.4153400659561157}], 'stopped_for_time': False, 'train_seconds': 703.9470625539543, 'samples_per_second': 28.411227298028667, 'val_acc': 0.4722, 'val_macro_f1': 0.42249034946612457, 'val_log_loss': 1.4153400659561157, 'test_acc': 0.458, 'test_macro_f1': 0.394690503533359, 'test_log_loss': 1.4524928331375122, 'peak_gpu_gb': 20.700089344}
+/home/scur0831/big-data-name-that-llm/qwen3-lora/venv/lib/python3.12/site-packages/peft/utils/save_and_load.py:364: UserWarning: Could not find a config file in Qwen/Qwen3-8B-Base - will assume that the vocabulary was not modified.
+  warnings.warn(
+[14:10:18-06/12/26]

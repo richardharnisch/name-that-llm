@@ -1,0 +1,39 @@
+#!/bin/bash
+# Score the current best checkpoint of a running training run on val and test, without stopping it.
+# Submit from the repo root, with "8b" or "14b":
+#   sbatch big-data-approach/qwen3-lora/jobs/score_checkpoint.job 14b
+# Result: big-data-approach/qwen3-lora/results/<run>-interim-step<step>.json
+# Takes about 10-15 min (mostly loading the model). Runs on an A100 (cheaper; 40 GB is enough to score).
+# Note: students can run at most 2 jobs at the same time. While both training jobs run, this job
+# waits in the queue and starts when one of them ends.
+#SBATCH --job-name=qwen3-score
+#SBATCH --partition=gpu_a100
+#SBATCH --gpus=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=18
+#SBATCH --time=00:30:00
+#SBATCH --output=big-data-approach/qwen3-lora/logs/%x-%j.out
+
+set -euo pipefail
+module purge
+
+case "${1:-}" in
+  8b)  MODEL=Qwen/Qwen3-8B-Base;  RUN=qwen3-8b-lora-3ep ;;
+  14b) MODEL=Qwen/Qwen3-14B-Base; RUN=qwen3-14b-lora-3ep ;;
+  *) echo "Usage: sbatch .../score_checkpoint.job 8b|14b"; exit 1 ;;
+esac
+WORK_DIR=${WORK_DIR:-$HOME/big-data-name-that-llm}
+EXP_DIR=$WORK_DIR/qwen3-lora
+SCRATCH_DIR=${SCRATCH_DIR:-/scratch-shared/$USER/big-data-name-that-llm}
+export HF_HOME=$SCRATCH_DIR/hf-cache
+export HF_HUB_OFFLINE=1
+export TOKENIZERS_PARALLELISM=false
+PY=$EXP_DIR/venv/bin/python
+HERE=big-data-approach/qwen3-lora
+
+date '+[%H:%M:%S-%d/%m/%y]'
+cp "$SCRATCH_DIR/data/pool.parquet" "$TMPDIR/"
+cd $HERE   # score_checkpoint.py imports train.py from its own folder
+srun "$PY" -u score_checkpoint.py --model "$MODEL" --run-name "$RUN" \
+  --run-dir "$EXP_DIR/runs/$RUN" --pool "$TMPDIR/pool.parquet"
+date '+[%H:%M:%S-%d/%m/%y]'

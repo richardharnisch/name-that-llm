@@ -1,0 +1,27 @@
+#!/bin/bash
+# Score the pilot passages with one GLM model. Started by run_pilot.sh; by hand, from the repo root:
+#   sbatch --gpus=2 big-data-approach/glm-addon/jobs/score.job flash          # GLM-5.3-Flash, 2 H100
+#   sbatch --gpus=4 --cpus-per-task=64 big-data-approach/glm-addon/jobs/score.job glm53   # GLM-5.3, 4 H100
+#   add a number as second argument to score only the first N passages (debug run)
+#SBATCH --job-name=glm-score
+#SBATCH --partition=gpu_h100
+#SBATCH --gpus=2
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=32
+#SBATCH --time=01:00:00
+#SBATCH --output=big-data-approach/glm-addon/logs/%x-%j.out
+
+set -euo pipefail
+source big-data-approach/glm-addon/jobs/env.sh
+NAME=${1:?usage: score.job flash|glm53 [limit]}
+LIMIT=${2:-}
+MODEL=$(ls "$GGUF_DIR/$NAME"/UD-IQ3_XXS/*-00001-of-*.gguf)   # llama.cpp finds the other shards
+OUT=$RESULTS/scores-$NAME${LIMIT:+-debug$LIMIT}.tsv
+
+date '+[%H:%M:%S-%d/%m/%y]'
+nvidia-smi --query-gpu=name,memory.total --format=csv
+echo "Model: $MODEL"
+srun "$SCORER" -m "$MODEL" -i "$RESULTS/passages.bin" -o "$OUT" --max-tokens 160 -ngl 999 \
+  ${LIMIT:+--limit $LIMIT}
+echo "Wrote $OUT ($(tail -n +2 "$OUT" | cut -f1 | sort -u | wc -l) passages)"
+date '+[%H:%M:%S-%d/%m/%y]'

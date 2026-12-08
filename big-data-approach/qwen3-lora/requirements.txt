@@ -1,0 +1,17 @@
+# Packages for the Qwen3 LoRA run on Snellius. Installed by jobs/setup.job with
+#   uv pip install --no-config --index-strategy unsafe-best-match -r requirements.txt
+# Kept apart from the repo's pyproject.toml, which installs CPU-only torch.
+# torch is pinned to the CUDA 12.8 build, the same CUDA version as the course environment
+# (torch 2.9.0+cu128), which is known to work with the Snellius GPU drivers.
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.9.0+cu128
+transformers>=4.56,<5
+peft>=0.17,<1
+accelerate>=1.0
+numpy>=2.0,<3
+pandas>=2.2,<3
+pyarrow>=18
+scikit-learn>=1.6,<2
+huggingface_hub
+kaggle
+six  # needed by kaggle, but not declared by it

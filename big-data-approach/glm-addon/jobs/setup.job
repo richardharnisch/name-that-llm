@@ -1,0 +1,60 @@
+#!/bin/bash
+# One-time setup for the GLM add-on pilot, as a CPU job:
+#   1. build llama.cpp (pinned version) and the scorer with CUDA for H100s
+#   2. download GLM-5.3-Flash and GLM-5.3, UD-IQ3_XXS GGUF from unsloth (~120 GB + ~282 GB, to scratch)
+#   3. pick the 500 pilot passages from the val sample of the Qwen3 run (needs its predictions file)
+# Submit from the repo root:
+#   sbatch big-data-approach/glm-addon/jobs/setup.job
+# It can be submitted early (for example while the Qwen3 runs train): steps 1 and 2 do not need the
+# Qwen3 results. Step 3 is skipped until the 8B predictions exist; run_pilot.sh runs this job again
+# later, and then only step 3 does work.
+# Steps already done are skipped, so the job is safe to run again.
+#SBATCH --job-name=glm-setup
+#SBATCH --partition=rome
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=16
+#SBATCH --time=04:00:00
+#SBATCH --output=big-data-approach/glm-addon/logs/%x-%j.out
+
+set -euo pipefail
+source big-data-approach/glm-addon/jobs/env.sh
+stamp() { date '+[%H:%M:%S]'; }
+mkdir -p "$GLM_DIR" "$GGUF_DIR"
+
+# 1. Build. The CUDA module must also be loaded when the scorer runs (env.sh does that).
+nvcc --version | tail -1
+if [ ! -x "$SCORER" ]; then
+  if [ ! -d "$GLM_DIR/llama.cpp/.git" ]; then
+    git init -q "$GLM_DIR/llama.cpp"
+    git -C "$GLM_DIR/llama.cpp" fetch -q --depth 1 https://github.com/ggml-org/llama.cpp.git "$LLAMA_COMMIT"
+    git -C "$GLM_DIR/llama.cpp" checkout -q FETCH_HEAD
+  fi
+  echo "$(stamp) Building llama.cpp $LLAMA_COMMIT and the scorer (CUDA, H100 = sm_90)"
+  uv tool run cmake -S big-data-approach/glm-addon/scorer -B "$GLM_DIR/build" -DLLAMA_DIR="$GLM_DIR/llama.cpp" \
+    -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=90 -DCMAKE_BUILD_TYPE=Release
+  uv tool run cmake --build "$GLM_DIR/build" -j 16 --target glm_score
+  mkdir -p "$(dirname "$SCORER")" && cp "$GLM_DIR/build/glm_score" "$SCORER"
+fi
+ls -la "$SCORER"
+
+# 2. Model weights. hf_xet (installed with huggingface_hub) downloads the large files.
+for name in flash glm53; do
+  repo=$([ $name = flash ] && echo unsloth/GLM-5.3-Flash-GGUF || echo unsloth/GLM-5.3-GGUF)
+  echo "$(stamp) Downloading $repo UD-IQ3_XXS to $GGUF_DIR/$name"
+  "$PY" -c "import sys; from huggingface_hub import snapshot_download as d; d(sys.argv[1], allow_patterns=['UD-IQ3_XXS/*'], local_dir=sys.argv[2])" \
+    "$repo" "$GGUF_DIR/$name"
+done
+du -sh "$GGUF_DIR"/*
+
+# 3. Pilot passages (val sample, GLM mass >= 0.05, 500 at random).
+PRED=big-data-approach/qwen3-lora/results/qwen3-8b-lora-3ep-predictions.npz
+if [ ! -f "$PRED" ]; then
+  echo "$(stamp) Build and download done. Passages NOT picked yet: $PRED does not exist (8B run not finished)."
+  echo "Run run_pilot.sh when the training runs have finished; its setup job then only picks the passages."
+  exit 0
+fi
+if [ ! -f "$RESULTS/passages.bin" ]; then
+  "$PY" big-data-approach/glm-addon/prepare_pilot.py --pool "$SCRATCH_DIR/data/pool.parquet" \
+    --predictions "$PRED" --n 500 --tau 0.05 --out-dir "$RESULTS"
+fi
+echo "$(stamp) Setup done"

@@ -1,0 +1,53 @@
+[14:34:36] Setup on tcn33.local.snellius.surf.nl
+Using Python 3.12.9 environment at: /home/scur0831/big-data-name-that-llm/qwen3-lora/venv
+Checked 11 packages in 174ms
+[14:34:40] torch 2.9.0+cu128 CUDA 12.8
+total 135244
+drwxr-x--- 2 scur0831 scur0831      4096 Dec  6 13:49 .
+drwxr-x--- 3 scur0831 scur0831      4096 Dec  6 13:49 ..
+-rw-r----- 1 scur0831 scur0831      1885 Nov 30 03:39 dataq4_paired.csv
+-rw-r----- 1 scur0831 scur0831       911 Nov 30 03:39 dataq4_runs.csv
+-rw-r----- 1 scur0831 scur0831      1514 Nov 30 03:39 dataq_results.csv
+-rw-r----- 1 scur0831 scur0831      1280 Nov 30 03:39 fidelity_by_label.csv
+-rw-r----- 1 scur0831 scur0831      8949 Nov 30 03:39 fidelity_by_reasoning.csv
+-rw-r----- 1 scur0831 scur0831     78777 Nov 30 03:39 fidelity_by_source.csv
+-rw-r----- 1 scur0831 scur0831     82858 Nov 30 03:39 fig1_clean_vs_raw.png
+-rw-r----- 1 scur0831 scur0831     83155 Nov 30 03:39 fig2_label_gain.png
+-rw-r----- 1 scur0831 scur0831     89960 Nov 30 03:39 fig3_style_gap.png
+-rw-r----- 1 scur0831 scur0831     82347 Nov 30 03:39 fig4_round2.png
+-rw-r----- 1 scur0831 scur0831    494753 Nov 30 03:39 fig5_v11_overview.png
+-rw-r----- 1 scur0831 scur0831   5573775 Nov 30 03:39 gemini37_unverified.parquet
+-rw-r----- 1 scur0831 scur0831 122298391 Nov 30 03:39 ntl_open_pool.parquet
+-rw-r----- 1 scur0831 scur0831   4940519 Nov 30 03:39 panel_gaps.csv
+-rw-r----- 1 scur0831 scur0831       688 Nov 30 03:39 per_model.csv
+-rw-r----- 1 scur0831 scur0831   1886895 Nov 30 03:39 prompts.parquet
+-rw-r----- 1 scur0831 scur0831       312 Nov 30 03:39 removal_summary.csv
+-rw-r----- 1 scur0831 scur0831   2668370 Nov 30 03:39 removed_rows.csv
+-rw-r----- 1 scur0831 scur0831     27143 Nov 30 03:39 source_protocol.csv
+-rw-r----- 1 scur0831 scur0831      5521 Nov 30 03:39 sources.csv
+-rw-r----- 1 scur0831 scur0831       475 Nov 30 03:39 style_gap.csv
+-rw-r----- 1 scur0831 scur0831     11312 Nov 30 03:39 typography_match.csv
+-rw-r----- 1 scur0831 scur0831       678 Nov 30 03:39 v11_append_log.csv
+-rw-r----- 1 scur0831 scur0831       716 Nov 30 03:39 v12_append_log.csv
+-rw-r----- 1 scur0831 scur0831       892 Nov 30 03:39 v13_append_by_source.csv
+-rw-r----- 1 scur0831 scur0831       744 Nov 30 03:39 v13_append_log.csv
+-rw-r----- 1 scur0831 scur0831      1828 Nov 30 03:39 v14_append_by_source.csv
+-rw-r----- 1 scur0831 scur0831       792 Nov 30 03:39 v14_append_log.csv
+-rw-r----- 1 scur0831 scur0831       696 Nov 30 03:39 v15_append_by_source.csv
+-rw-r----- 1 scur0831 scur0831       782 Nov 30 03:39 v15_append_log.csv
+-rw-r----- 1 scur0831 scur0831       557 Nov 30 03:39 v16_append_by_source.csv
+-rw-r----- 1 scur0831 scur0831       787 Nov 30 03:39 v16_append_log.csv
+-rw-r----- 1 scur0831 scur0831       763 Nov 30 03:39 v17_append_by_source.csv
+-rw-r----- 1 scur0831 scur0831       727 Nov 30 03:39 v17_append_log.csv
+-rw-r----- 1 scur0831 scur0831       142 Nov 30 03:39 v18_append_by_source.csv
+-rw-r----- 1 scur0831 scur0831       719 Nov 30 03:39 v18_append_log.csv
+[14:34:42] Downloading Qwen/Qwen3-8B-Base into /scratch-shared/scur0831/big-data-name-that-llm/hf-cache
+Fetching 14 files:   0%|          | 0/14 [00:00<?, ?it/s]Fetching 14 files: 100%|██████████| 14/14 [00:00<00:00, 146.79it/s]
+/scratch-shared/scur0831/big-data-name-that-llm/hf-cache/hub/models--Qwen--Qwen3-8B-Base/snapshots/49e3418fbbbca6ecbdf9608b4d22e5a407081db4
+[14:34:43] Downloading Qwen/Qwen3-14B-Base into /scratch-shared/scur0831/big-data-name-that-llm/hf-cache
+Fetching 18 files:   0%|          | 0/18 [00:00<?, ?it/s]Fetching 18 files:  44%|████▍     | 8/18 [00:13<00:16,  1.66s/it]Fetching 18 files:  50%|█████     | 9/18 [00:13<00:13,  1.50s/it]Fetching 18 files:  56%|█████▌    | 10/18 [00:13<00:10,  1.36s/it]Fetching 18 files:  61%|██████    | 11/18 [00:13<00:08,  1.25s/it]Fetching 18 files:  67%|██████▋   | 12/18 [00:17<00:08,  1.46s/it]Fetching 18 files:  72%|███████▏  | 13/18 [00:17<00:06,  1.38s/it]Fetching 18 files:  78%|███████▊  | 14/18 [00:18<00:05,  1.32s/it]Fetching 18 files:  89%|████████▉ | 16/18 [00:19<00:02,  1.20s/it]Fetching 18 files: 100%|██████████| 18/18 [00:28<00:00,  1.58s/it]Fetching 18 files: 100%|██████████| 18/18 [00:28<00:00,  1.58s/it]
+/scratch-shared/scur0831/big-data-name-that-llm/hf-cache/hub/models--Qwen--Qwen3-14B-Base/snapshots/0b0bd3732e2c374d483664439ea334928b65f304
+7.1G	/home/scur0831/big-data-name-that-llm/qwen3-lora/venv
+246M	/scratch-shared/scur0831/big-data-name-that-llm/data
+43G	/scratch-shared/scur0831/big-data-name-that-llm/hf-cache
+[14:35:21] Setup done

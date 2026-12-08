@@ -1,0 +1,48 @@
+#!/bin/bash
+# Qwen/Qwen3-8B-Base, LoRA, all training rows, 3 epochs. Expected: about 3.2 h, about 615 SBU.
+# Val score and checkpoint every quarter epoch; test score once at the end, on the best checkpoint.
+# Settings from the speed test: no gradient checkpointing, micro-batch 16, 2 micro-batches per step.
+# Memory: 57 GB at the speed test, no cap needed.
+#
+# Submit from the repo root, with no environment active:
+#   sbatch big-data-approach/qwen3-lora/jobs/train_8b.job
+# If the job stops (time limit, node failure), submit the same command again: it resumes from the
+# last checkpoint. To start from zero, delete the run folder (RUN_DIR below) first.
+#SBATCH --job-name=qwen3-train-8b
+#SBATCH --partition=gpu_h100
+#SBATCH --gpus=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=16
+#SBATCH --time=04:30:00
+#SBATCH --output=big-data-approach/qwen3-lora/logs/%x-%j.out
+
+set -euo pipefail
+module purge
+
+MODEL=Qwen/Qwen3-8B-Base
+RUN=qwen3-8b-lora-3ep
+WORK_DIR=${WORK_DIR:-$HOME/big-data-name-that-llm}
+EXP_DIR=$WORK_DIR/qwen3-lora
+RUN_DIR=$EXP_DIR/runs/$RUN
+SCRATCH_DIR=${SCRATCH_DIR:-/scratch-shared/$USER/big-data-name-that-llm}
+export HF_HOME=$SCRATCH_DIR/hf-cache
+export HF_HUB_OFFLINE=1
+export TOKENIZERS_PARALLELISM=false
+PY=$EXP_DIR/venv/bin/python
+HERE=big-data-approach/qwen3-lora
+
+date '+[%H:%M:%S-%d/%m/%y]'
+nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv
+"$PY" -c "import torch, sys; ok = torch.cuda.is_available(); print('torch', torch.__version__, 'cuda available:', ok); sys.exit(not ok)" \
+  || { echo "ERROR: no GPU visible to torch; stopping"; exit 1; }
+
+cp "$SCRATCH_DIR/data/pool.parquet" "$TMPDIR/"
+
+# --max-hours is below the Slurm limit, so the job saves a checkpoint and ends cleanly.
+srun "$PY" -u $HERE/train.py \
+  --model "$MODEL" --run-name "$RUN" --run-dir "$RUN_DIR" \
+  --pool "$TMPDIR/pool.parquet" \
+  --epochs 3 --eval-every 0.25 \
+  --no-grad-checkpointing --batch-size 16 --grad-accum 2 \
+  --max-hours 4.0
+date '+[%H:%M:%S-%d/%m/%y]'

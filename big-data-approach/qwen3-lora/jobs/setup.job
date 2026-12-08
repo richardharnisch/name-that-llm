@@ -1,0 +1,76 @@
+#!/bin/bash
+# One-time setup, as a CPU job (Snellius login nodes must not install or download large files).
+# Submit from the repo root: sbatch big-data-approach/qwen3-lora/jobs/setup.job
+# Needs a Kaggle API token in ~/.kaggle/kaggle.json (chmod 600). Never commit it.
+# Each step is skipped if its output already exists, so the job is safe to run again
+# (for example after scratch has deleted the data: it keeps files for 14 days only).
+#SBATCH --job-name=qwen3-setup
+#SBATCH --partition=rome
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=16
+#SBATCH --time=01:00:00
+#SBATCH --output=big-data-approach/qwen3-lora/logs/%x-%j.out
+
+set -euo pipefail
+module purge
+
+# Home (kept forever): environment and run outputs. Scratch (14 days): data and model weights.
+WORK_DIR=${WORK_DIR:-$HOME/big-data-name-that-llm}
+EXP_DIR=$WORK_DIR/qwen3-lora
+SCRATCH_DIR=${SCRATCH_DIR:-/scratch-shared/$USER/big-data-name-that-llm}
+export HF_HOME=$SCRATCH_DIR/hf-cache
+VENV=$EXP_DIR/venv
+DATA=$SCRATCH_DIR/data
+REPO=$SLURM_SUBMIT_DIR
+mkdir -p "$EXP_DIR" "$HF_HOME" "$DATA/raw"
+
+stamp() { date '+[%H:%M:%S]'; }
+echo "$(stamp) Setup on $(hostname)"
+
+# 1. Python environment with uv (about 6 GB installed, mostly torch and the CUDA libraries).
+if ! command -v uv >/dev/null && [ ! -x "$HOME/.local/bin/uv" ]; then
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+fi
+export PATH="$HOME/.local/bin:$PATH"
+if [ ! -x "$VENV/bin/python" ]; then
+  echo "$(stamp) Creating environment in $VENV"
+  uv venv --python 3.12 "$VENV"
+fi
+# --no-config: ignore the repo's pyproject.toml, which points torch at the CPU-only index.
+# unsafe-best-match: take torch from the CUDA index and all other packages at their newest version.
+uv pip install --no-config --index-strategy unsafe-best-match \
+  --python "$VENV/bin/python" -r "$REPO/big-data-approach/qwen3-lora/requirements.txt"
+PY=$VENV/bin/python
+# This node has no GPU, so check the build of torch, not the GPU itself.
+if ! "$PY" -c "import torch, sys; sys.exit(torch.version.cuda is None)"; then
+  echo "ERROR: torch is a CPU-only build: $("$PY" -c 'import torch; print(torch.__version__)')"
+  echo "Delete the environment and submit this job again: rm -rf $VENV"
+  exit 1
+fi
+echo "$(stamp) torch $("$PY" -c 'import torch; print(torch.__version__, "CUDA", torch.version.cuda)')"
+
+# 2. Open Pool data from Kaggle (about 220 MB zip).
+if [ ! -f "$DATA/raw/open-pool/ntl_open_pool.parquet" ]; then
+  echo "$(stamp) Downloading the Open Pool"
+  "$VENV/bin/kaggle" datasets download -d crtproduction/name-that-llm-open-pool -p "$DATA/raw"
+  unzip -o -q "$DATA/raw/name-that-llm-open-pool.zip" -d "$DATA/raw/open-pool"
+  rm "$DATA/raw/name-that-llm-open-pool.zip"
+fi
+ls -la "$DATA/raw/open-pool"
+
+# 3. The prompt-grouped train/val/test split (same as for DistilRoBERTa).
+if [ ! -f "$DATA/pool.parquet" ]; then
+  echo "$(stamp) Making the split"
+  "$PY" "$REPO/big-data-approach/prepare.py" \
+    --raw "$DATA/raw/open-pool/ntl_open_pool.parquet" --out "$DATA/pool.parquet"
+fi
+
+# 4. Model weights (8B: about 16 GB, 14B: about 30 GB). Skips files that are already complete.
+MODELS=${MODELS:-"Qwen/Qwen3-8B-Base Qwen/Qwen3-14B-Base"}
+for m in $MODELS; do
+  echo "$(stamp) Downloading $m into $HF_HOME"
+  "$PY" -c "import sys; from huggingface_hub import snapshot_download; print(snapshot_download(sys.argv[1]))" "$m"
+done
+
+du -sh "$VENV" "$DATA" "$HF_HOME"
+echo "$(stamp) Setup done"
