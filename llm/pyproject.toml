@@ -1,0 +1,52 @@
+[project]
+name = "ntl-llm"
+version = "0.1.0"
+description = "Part 3: classify Name That LLM passages with prompted and LoRA-tuned Qwen3.5 models."
+readme = "README.md"
+# This component has its own environment. Qwen3.5 needs transformers 5, which needs
+# tokenizers 0.23; the Part 1 BPE caches record tokenizers 0.22, so the root environment
+# stays as it is.
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "accelerate>=1.1,<2",
+    # Fast Gated DeltaNet kernels for CUDA. Inputs on other devices use the torch path.
+    "flash-linear-attention>=0.6,<0.7; sys_platform == 'linux'",
+    "nltk>=3.9,<4",
+    "numpy>=2.0,<3",
+    "pandas>=2.2,<3",
+    "peft>=0.17,<1",
+    "protobuf>=5",
+    "pyarrow>=18",
+    "scikit-learn>=1.6,<2",
+    "sentencepiece>=0.2,<1",
+    "torch>=2.8,<3",
+    # qwen3_5 is in transformers 5.2.0 and later; flash-linear-attention 0.6 needs 5.6.2.
+    "transformers>=5.6.2,<6",
+]
+
+[project.scripts]
+ntl-llm = "ntl_llm.cli:main"
+
+[dependency-groups]
+dev = ["ruff>=0.11,<1"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# Linux (Snellius and local) uses CUDA 12.8 builds; they also run on machines without a GPU.
+# CUDA 12.8 works with older drivers than the CUDA 13 builds of newer torch releases.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu128", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

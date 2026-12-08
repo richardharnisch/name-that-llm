@@ -7,7 +7,9 @@ import make_prompts as mp
 import numpy as np
 import pandas as pd
 import pytest
-from agent_observations import FAMILY_NOTES, MODEL_NOTES, READ_REQUESTS, STAR_EXEMPLARS
+from ntl_llm.prompt_variants.agent_observations import (
+    FAMILY_NOTES, MODEL_NOTES, READ_REQUESTS, STAR_EXEMPLARS,
+)
 
 pytestmark = pytest.mark.skipif(
     not (mp.DEFAULT_DATA.is_file() and mp.DEFAULT_CLEAN.is_file()),

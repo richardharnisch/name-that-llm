@@ -6,13 +6,23 @@ a passage and answers with the letter (A-R) of the model that wrote it.
 | File | What it does |
 |---|---|
 | `make_prompts.py` | Builds the prompts of one variant for every validation passage, as JSONL per fold. |
-| `agent_observations.py` | Claude's hand-written style notes and hand-picked passages (see below). |
+| [`agent_observations.py`](../llm/src/ntl_llm/prompt_variants/agent_observations.py) | Claude’s style notes and hand-picked passages. |
 | `write_examples.py` | Writes one example of every variant to `examples/<variant>.txt`. |
 | `test_make_prompts.py` | Tests: `uv run pytest "prompt creation"`. |
 
 ## Usage
 
-From the project root, after preparing the data (`scripts/download_data.py`):
+Pass the variant name to evaluate it with the Part 3 runner.
+
+```sh
+uv run --project llm ntl-llm run qwen3.5-0.8b few-shot-chat --order interleaved --shots 1
+```
+
+This uses the same builder as the standalone exporter. See the [Part 3 setup and
+evaluation guide](../llm/README.md#shared-prompt-builder-experiments).
+
+The standalone script exports prompts. Prepare the data with `scripts/download_data.py`
+and run the script from the project root.
 
 ```sh
 uv run python "prompt creation/make_prompts.py" few-shot --order interleaved --shots 3
@@ -83,8 +93,9 @@ in `agent_observations.py`. It checked the typographic claims by counting them o
 For `1star-shot` it picked, for each model, the passage of its ten that shows the most of
 these habits.
 
-`train_regen` is not in `data/folds.csv`. No validation fold contains a passage that was
-read, so the notes and passages are the same for every fold and leak nothing. Random
+`data/folds.csv` excludes `train_regen`, so the notes and hand-picked passages can be
+used for cross-validation. They were developed from `train_regen`, which requires a
+separate held-out set if you evaluate prompt-source shift with these variants. Random
 examples and the measured statistics of `claude-prompt-2` come from the training folds of
 each fold only. The tests check that no prompt contains a validation passage other than
 its own input.

@@ -150,6 +150,9 @@ def main() -> None:
         default=DATA_DIR,
         help="Directory for folds.csv",
     )
+    parser.add_argument(
+        "--data-only", action="store_true", help="Download the dataset and build its folds only."
+    )
     args = parser.parse_args()
     output = args.output or DATA_DIR / "raw" / f"extended-v{args.version}"
     try:
@@ -173,6 +176,9 @@ def main() -> None:
     print(
         f"{len(folds):,} rows, {fold_summary(folds)} -> {args.split_output / 'folds.csv'}"
     )
+
+    if args.data_only:
+        return
 
     embeddings_failed = False
     for option, model_name in PRETRAINED_MODELS.items():

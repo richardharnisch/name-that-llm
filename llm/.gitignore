@@ -1,0 +1,4 @@
+# Local outputs of the Part 3 LLM runs.
+/logs/
+/data/
+/artifacts/
