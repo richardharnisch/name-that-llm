@@ -1,0 +1,40 @@
+{
+  "n": 500,
+  "acc": 0.26,
+  "balanced_acc": 0.24413721243736386,
+  "macro_f1": 0.22549999793667538,
+  "cost_usd": 2.35388,
+  "cost_per_passage_usd": 0.00470776,
+  "mean_tokens": {
+    "input_tokens": 266.08,
+    "cache_creation_input_tokens": 0.0,
+    "cache_read_input_tokens": 16389.0,
+    "output_tokens": 18.282
+  },
+  "same_ids_vs": {
+    "file": "big-data-approach/qwen3-lora/results/qwen3-8b-lora-20k-predictions.npz",
+    "n": 500,
+    "claude_acc": 0.26,
+    "base_acc": 0.456
+  },
+  "recall": {
+    "claude-fable-5": 0.14285714285714285,
+    "claude-opus-4-6": 0.21052631578947367,
+    "claude-opus-4-8": 0.52,
+    "claude-opus-5": 0.6086956521739131,
+    "claude-sonnet-5": 0.6086956521739131,
+    "gemini-3.1-pro-preview": 0.045454545454545456,
+    "gemini-3.6-flash": 0.3953488372093023,
+    "gemini-3.7-flash": 0.18181818181818182,
+    "gemini-3.8-flash": 0.21153846153846154,
+    "glm-5.3": 0.14285714285714285,
+    "glm-5.3-flash": 0.05714285714285714,
+    "gpt-5.5": 0.42857142857142855,
+    "gpt-5.6-luna": 0.041666666666666664,
+    "gpt-5.6-sol": 0.19230769230769232,
+    "gpt-5.6-terra": 0.2903225806451613,
+    "gpt-6-astra": 0.15,
+    "kimi-k3": 0.0,
+    "qwen3.8-max": 0.16666666666666666
+  }
+}
