@@ -11,7 +11,7 @@ python features.py          # the 25 style features per passage   -> results/sty
 python embed.py             # all-mpnet-base-v2 meaning vectors   -> results/emb/mpnet-orig.npz (about 1 min)
 python author_vs_prompt.py  # Figure 2                            -> figures/exp2_author_vs_prompt_variance.png
 python style_regression.py  # Figure 3                            -> figures/exp3_coefficients.png
-python dipper_table.py      # DIPPER before/after table           -> figures/dipper_table.png
+python dipper_paraphrase.py # DIPPER before/after columns         -> figures/dipper_paraphrase.png
 ```
 
 | File | What |
@@ -21,7 +21,7 @@ python dipper_table.py      # DIPPER before/after table           -> figures/dip
 | `scripts/embed.py` | mpnet meaning vectors |
 | `scripts/author_vs_prompt.py` | variance shares (author vs prompt) and Figure 2 |
 | `scripts/style_regression.py` | logistic regression, weights, apostrophe counts and Figure 3 |
-| `scripts/dipper_table.py` | accuracy and correct family before and after DIPPER, from the saved predictions in `llm_artifacts/llm/` |
+| `scripts/dipper_paraphrase.py` | accuracy and correct family before and after DIPPER, from the saved predictions in `llm_artifacts/llm/` |
 
 ## Results
 
